@@ -1,10 +1,13 @@
 from concurrent.futures import Future
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from rtlsdr.rtlsdr import LibUSBError
 
 from sdk.models.comms import CommunicationStatus
 from sdr.facade import SDR
+from sdr.sdr import SDR as BackendSDR
 from sdk.util.xbase import XHardwareFailure
 
 
@@ -60,6 +63,26 @@ def test_non_hardware_errors_are_not_wrapped():
     assert facade.connected == CommunicationStatus.NOT_ESTABLISHED
     assert facade._worker is worker
     assert worker.stopped is False
+
+
+@pytest.mark.parametrize('streaming', [True, False])
+def test_scheduled_preparation_reaches_backend_through_public_facade(streaming):
+    prepare = Mock()
+    backend = BackendSDR.__new__(BackendSDR)
+    backend.driver = SimpleNamespace(start_sampling_at=prepare) if streaming else SimpleNamespace()
+    class Worker:
+        def is_running(self):
+            return True
+        def call(self, name, *args, **kwargs):
+            future = Future()
+            future.set_result(getattr(backend, name)(*args, **kwargs))
+            return future
+    facade = make_facade(Worker())
+    facade.start_sampling_at(1796041425.253370)
+    if streaming:
+        prepare.assert_called_once_with(1796041425.253370)
+    else:
+        prepare.assert_not_called()
 
 
 @pytest.mark.parametrize("method", ["stream_reset", "read_samples"])

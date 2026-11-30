@@ -169,10 +169,10 @@ class SDR:
             if callable(start):
                 self._backend_acquisition("stop_acquisition")
                 self._backend_acquisition("start_acquisition")
-                remaining = int(math.ceil(self.settle_seconds * self.sample_rate))
+                remaining = self._aligned_read_count(math.ceil(self.settle_seconds * self.sample_rate))
                 discarded = remaining
                 while remaining:
-                    count = min(remaining, self.producer_chunk_samples)
+                    count = self._aligned_read_count(min(remaining, self.producer_chunk_samples))
                     samples = self.driver._read_complex_samples(count)
                     if len(samples) != count:
                         raise XHardwareFailure("Stream SDR returned an incomplete settling read.")
@@ -241,6 +241,15 @@ class SDR:
         )
         return discarded
 
+    def _aligned_read_count(self, count):
+        """Round hardware reads up to whole backend transfer units.
+
+        Keep the additional samples in normal producer chunks; pre-roll and
+        settling discard them. Consumer block sizes remain unchanged.
+        """
+        alignment = getattr(self.driver, 'READ_ALIGNMENT_SAMPLES', 1)
+        return ((int(count)+alignment-1)//alignment)*alignment
+
     def _producer_loop(self):
         while self._producer_running:
             try:
@@ -249,14 +258,14 @@ class SDR:
                 remaining = ((self._sampling_start_epoch - time.time())
                              if self._sampling_start_epoch is not None else 0)
                 if remaining > 0:
-                    count = min(self.producer_chunk_samples, max(1, math.ceil(remaining*self.sample_rate)))
+                    count = self._aligned_read_count(min(self.producer_chunk_samples, max(1, math.ceil(remaining*self.sample_rate))))
                     with self._driver_lock:
                         self.driver._read_complex_samples(count)
                     continue
                 read_start_monotonic = time.monotonic()
                 read_start_epoch = time.time()
                 with self._driver_lock:
-                    samples = self.driver._read_complex_samples(self.producer_chunk_samples)
+                    samples = self.driver._read_complex_samples(self._aligned_read_count(self.producer_chunk_samples))
                 read_end_monotonic = time.monotonic()
                 read_end_epoch = time.time()
                 if not self._producer_running:

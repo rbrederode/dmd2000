@@ -31,6 +31,7 @@ _SDR_METHODS = {
     "get_tuner_type",
     "set_direct_sampling",
     "stream_reset",
+    "start_sampling_at",
     "read_bytes",
     "read_samples",
 }

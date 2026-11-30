@@ -26,6 +26,8 @@ class SDR:
         This class provides methods to connect to the SDR, retrieve device information,
         enable/disable the bias tee, and stabilize the device by discarding initial samples.
     """
+    # USB bulk packets contain 512 bytes: two bytes per complex I/Q sample.
+    READ_ALIGNMENT_SAMPLES = 256
     AUTO_GAIN_SETTLE_SEC = 0.05     # Allow tuner writes to settle before synchronous reads
 
     def __init__(self, bias_t_enabled=False, sdr_config=None):

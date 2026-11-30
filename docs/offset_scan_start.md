@@ -70,6 +70,11 @@ raises an error. Other backends gate their read timers until the requested
 epoch. Early timers reschedule without reading; stop/disconnect invalidates
 queued sample events through the existing generation mechanism.
 
+RTL hardware reads round up to whole 512-byte USB packets (256 complex samples),
+including the shortened final pre-roll read. Additional pre-roll/settling
+samples are discarded; extra samples in ordinary producer chunks remain in the
+ring for the next consumer block, preserving continuity and block sizes.
+
 `start_utc` is control metadata and is excluded from the `scanning` identity
 sent to SDP. Recorded `read_start`/`read_end` remain measured host read times,
 so they can be compared with the requested trajectory epoch.

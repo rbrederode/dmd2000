@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Align RTL streaming hardware reads to 512-byte USB packets (256 complex samples), including the variable-sized final pre-roll read before a scheduled epoch, settling reads and producer chunks. This prevents non-packet-aligned pre-roll requests from triggering LIBUSB_ERROR_OVERFLOW while preserving consumer sample counts.
+
+- Exposed scheduled sampling preparation through both SDR wrapper layers, so streaming DIG performs settling and pre-roll before the UTC epoch rather than falling back to starting the backend at the deadline. Non-streaming backends retain timer-gated reads.
+
 - MD01 tracking and scan SET commands refresh the desired target position after the controller rate-limit wait on every transmission attempt, including retries. Refreshed positions retain encoder selection, limit checks and duplicate suppression; fixed slew destinations remain unchanged.
 
 - TM arms offset trajectories and digitiser acquisition for a common UTC epoch two seconds ahead after preparation. DM holds the initial offset until that epoch; streaming DIG drains pre-roll before recording, while acquisition without an epoch remains immediate. Scheduled starts reject late/unprepared requests, preserve epochs across retries/integrations, and are invalidated by stop/target changes. Other pointing modes retain their existing sequencing. Restart TM, DM and DIG together for this interface addition.

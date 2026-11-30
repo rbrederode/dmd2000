@@ -12,6 +12,7 @@ from sdk.models.comms import CommunicationStatus
 from sdk.models.dig import DigitiserModel
 from sdr.drivers import stream
 from sdr.drivers.soapy import SDR as SoapySDR
+from sdr.drivers.rtlsdr import SDR as RTLSDR
 from sdk.util.xbase import XHardwareFailure
 
 
@@ -82,6 +83,55 @@ def test_scheduled_stream_reports_missed_preparation_deadline(receiver):
     assert receiver._sampling_start_epoch is None
     assert receiver._producer_thread is None
     assert receiver.available == 0
+
+
+def test_scheduled_rtl_preroll_uses_packet_aligned_reads(monkeypatch):
+    # Reproduce the exact count from the real overflow, without USB hardware.
+    receiver = stream.SDR.__new__(stream.SDR)
+    receiver._producer_running = True
+    receiver._sampling_start_epoch = 1_730_565 / 2_048_000
+    receiver.sample_rate = 2_048_000
+    receiver.producer_chunk_samples = 2_048_000
+    receiver._driver_lock = threading.Lock()
+    receiver._condition = threading.Condition()
+    receiver._producer_error = None
+    now, counts = [0.], []
+    def read(count):
+        assert (count*2) % 512 == 0, 'USB packet overflow: unaligned read'
+        counts.append(count)
+        now[0] += count / receiver.sample_rate
+        if len(counts) == 2:
+            receiver._producer_running = False
+        return np.empty(0, dtype=np.complex64)
+    receiver.driver = SimpleNamespace(READ_ALIGNMENT_SAMPLES=RTLSDR.READ_ALIGNMENT_SAMPLES,
+                                      _read_complex_samples=read)
+    monkeypatch.setattr(stream.time, 'time', lambda: now[0])
+    receiver._producer_loop()
+    assert receiver._producer_error is None
+    assert len(counts) == 2
+    assert counts[0] >= 1_730_565
+    assert counts[0]-1_730_565 < 256
+    assert counts[1] == receiver.producer_chunk_samples
+
+
+def test_rtl_alignment_preserves_arbitrary_consumer_block_sizes(monkeypatch):
+    class PacketBackend(BufferedBackend):
+        READ_ALIGNMENT_SAMPLES = RTLSDR.READ_ALIGNMENT_SAMPLES
+        def _read_complex_samples(self, count):
+            assert count % 256 == 0
+            return super()._read_complex_samples(count)
+    monkeypatch.setattr(stream, 'RTLSDRDriver', PacketBackend)
+    receiver = stream.SDR(sdr_config=dict(stream_backend='rtl', read_samples=10,
+        producer_chunk_samples=10, settle_seconds=.01, ring_seconds=1))
+    try:
+        first, a = receiver.read_samples()
+        second, b = receiver.read_samples()
+        assert len(a) == len(b) == 10
+        assert first['sample_index_end'] == second['sample_index_start']
+        assert first['read_end'] == second['read_start']
+        assert receiver.driver.reads[0][1] == 256  # Settling also rounds up safely.
+    finally:
+        receiver.close()
 
 
 @pytest.fixture

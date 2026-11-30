@@ -61,6 +61,11 @@ class SDR:
         reset = getattr(self.driver, "stream_reset", None)
         return reset() if callable(reset) else 0
 
+    def start_sampling_at(self, epoch: float):
+        """Prepare a streaming backend early; other backends use DIG's timer gate."""
+        prepare = getattr(self.driver, 'start_sampling_at', None)
+        return prepare(epoch) if callable(prepare) else None
+
     def __getattr__(self, name: str):
         if name.startswith("_"):
             raise AttributeError(name)
