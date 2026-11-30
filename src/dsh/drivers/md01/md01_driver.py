@@ -222,7 +222,29 @@ class MD01Driver(DishDriver):
             raise XInvalidTransition(f"MD01Driver for controller {self.md01_config.host} {self.md01_config.port} cannot reach Alt: {alt} deg, Az: {az} deg due to dish limits: {self.md01_config.min_alt}-{self.md01_config.max_alt} deg altitude and {self.md01_config.min_az}-{self.md01_config.max_az} deg azimuth.")
 
         logger.debug(f"MD01Driver for controller {self.md01_config.host} {self.md01_config.port} tracking to Alt: {command_alt} deg, Az: {command_az} deg.")
-        self._set_md01_altaz(command_alt, command_az)
+        target = getattr(self.dsh_model, 'target', None)
+        if target is None:
+            self._set_md01_altaz(command_alt, command_az)
+        else:
+            def refresh_position():
+                nonlocal command_alt, command_az
+                # The base driver calculated an initial position, but a rate
+                # limit or retry may have made it stale. Recompute the moving
+                # target/scan only after the transport has finished waiting.
+                altaz = self.get_desired_altaz(target)
+                current = getattr(self.dsh_model, 'pointing_altaz', None)
+                current_position = ((current['alt'], current['az'])
+                                    if isinstance(current, dict) and current.get('alt') is not None and current.get('az') is not None
+                                    else (command_alt, command_az))
+                command_alt, command_az = self._select_command_altaz(
+                    altaz.alt.degree, altaz.az.degree, tracking=True, current_position=current_position)
+                if not self.can_reach(command_alt, command_az):
+                    raise XInvalidTransition(
+                        f'MD01 refreshed tracking position is outside dish limits: '
+                        f'Alt {command_alt}, Az {command_az}')
+                return command_alt, command_az
+
+            self._set_md01_altaz(command_alt, command_az, refresh_position=refresh_position)
         self._record_command_altaz(command_alt, command_az)
 
     def _scan(self, alt: float, az: float):
@@ -275,17 +297,21 @@ class MD01Driver(DishDriver):
                 logger.info(f"MD01Driver for controller {self.md01_config.host} {self.md01_config.port} rate limiting: {sleep_time:.3f}s before sending cmd {md01_cmd.get_cmd()}")
                 time.sleep(sleep_time)
 
-    def _send_md01_command(self, md01_cmd: MD01Msg) -> MD01Msg:
+    def _send_md01_command(self, md01_cmd: MD01Msg, refresh_command=None) -> MD01Msg | None:
         """
             Sends a command to the MD-01 rotator and returns the response.
                 :param md01_cmd: The command to send as MD01Msg object.
+                :param refresh_command: Optional callback updating the command after each rate-limit wait;
+                    return False to suppress a duplicate refreshed destination.
                 :return: The response from the MD-01 as an MD01Msg object.
             :raises XTimeoutWaitingForResponse if no response is received when expected.
             :raises XCommsFailure if there is a communication failure.
         """
         for attempt in range(1, self.COMMAND_ATTEMPTS + 1):
             try:
-                return self._send_md01_command_once(md01_cmd)
+                if refresh_command is None:
+                    return self._send_md01_command_once(md01_cmd)
+                return self._send_md01_command_once(md01_cmd, refresh_command=refresh_command)
             except XTimeoutWaitingForResponse:
                 if attempt >= self.COMMAND_ATTEMPTS:
                     raise
@@ -298,10 +324,15 @@ class MD01Driver(DishDriver):
 
         raise AssertionError("MD01 command retry loop exited unexpectedly")
 
-    def _send_md01_command_once(self, md01_cmd: MD01Msg) -> MD01Msg:
+    def _send_md01_command_once(self, md01_cmd: MD01Msg, refresh_command=None) -> MD01Msg | None:
         """Send one MD01 command attempt and return its decoded response."""
         # Enforce rate limiting between commands
         self._rate_limit_wait(md01_cmd)  
+
+        # Refresh on every attempt, including retries. A false result means
+        # the fresh, quantised destination is already acknowledged: no I/O.
+        if refresh_command is not None and not refresh_command(md01_cmd):
+            return None
         
         # Create socket and connect to MD01 controller
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -431,17 +462,9 @@ class MD01Driver(DishDriver):
         
         return None, None
 
-    def _set_md01_altaz(self, alt:float, az:float):
-        """Sets the MD-01 to the specified altitude and azimuth position.
-
-            :param alt: The target altitude to set the MD-01 to.
-            :param az: The target azimuth to set the MD-01 to.
-            :raises XBase: If there is an error sending the command.
-        """
-        #Apply offsets from config
+    def _fill_set_position(self, md01_cmd: MD01Msg, alt: float, az: float):
+        """Apply encoder offsets/limits to a SET destination."""
         talt, taz = self._offset_corr(alt, az)
-        
-        #Ensure within limits
         if talt < self.md01_config.min_alt:
             talt = self.md01_config.min_alt
         if talt > self.md01_config.max_alt:
@@ -450,23 +473,37 @@ class MD01Driver(DishDriver):
             taz = self.md01_config.min_az
         if taz > self.md01_config.max_az:
             taz = self.md01_config.max_az
-
-        md01_cmd = MD01Msg()
-        md01_cmd.set_cmd(MD01Msg.CMD_SET)
         md01_cmd.set_position(talt, taz)
 
+    def _set_md01_altaz(self, alt:float, az:float, refresh_position=None):
+        """Sets the MD-01 to the specified altitude and azimuth position.
+
+            :param alt: The target altitude to set the MD-01 to.
+            :param az: The target azimuth to set the MD-01 to.
+            :raises XBase: If there is an error sending the command.
+        """
+        md01_cmd = MD01Msg()
+        md01_cmd.set_cmd(MD01Msg.CMD_SET)
+        self._fill_set_position(md01_cmd, alt, az)
+
         command_data = md01_cmd.to_data()
-        if command_data == getattr(self, "_last_set_command_data", None):
+        if refresh_position is None and command_data == getattr(self, "_last_set_command_data", None):
             logger.debug(
                 f"MD01Driver for controller {self.md01_config.host} {self.md01_config.port} "
-                f"skipping duplicate quantised SET command for Alt: {talt}, Az: {taz}."
+                f"skipping duplicate quantised SET command for Alt: {alt}, Az: {az}."
             )
             return
 
-        self._send_md01_command(md01_cmd)
+        if refresh_position is None:
+            self._send_md01_command(md01_cmd)
+        else:
+            def refresh_command(command):
+                self._fill_set_position(command, *refresh_position())
+                return command.to_data() != getattr(self, '_last_set_command_data', None)
+            self._send_md01_command(md01_cmd, refresh_command=refresh_command)
         # Cache only an acknowledged command. If both attempts time out, the
         # position remains eligible to be sent on the next driver cycle.
-        self._last_set_command_data = command_data
+        self._last_set_command_data = md01_cmd.to_data()
 
     def _stop_md01(self):
         """Stops any movement of the telescope 
@@ -491,7 +528,7 @@ class MD01Driver(DishDriver):
         az_corr = az - self.md01_config.offset_az
         return (alt_corr, az_corr)
 
-    def do_flip(self, alt, az, tracking: bool=False):
+    def do_flip(self, alt, az, tracking: bool=False, current_position=None):
         """ Check if the desired alt az (degrees) is best reached via simple alt, az
             or flipping to 180-alt, az+180.
             :param alt: Target altitude in degrees.
@@ -528,7 +565,7 @@ class MD01Driver(DishDriver):
         # to the current pointing
         elif flipreach and origreach:
 
-            (calt, caz) = self._get_md01_altaz()
+            (calt, caz) = current_position if current_position is not None else self._get_md01_altaz()
             # The MD01 moves between the numeric encoder coordinates; it does
             # not wrap directly across 0/360.  Compare those literal axis
             # distances so this choice matches the commanded movement and its
@@ -540,12 +577,16 @@ class MD01Driver(DishDriver):
             else:
                 return False
 
-    def _select_command_altaz(self, alt: float, az: float, tracking: bool) -> Tuple[float, float]:
+    def _select_command_altaz(self, alt: float, az: float, tracking: bool, current_position=None) -> Tuple[float, float]:
         """Return the encoder coordinates the configured MD01 will use."""
         if not self.md01_config.short_way:
             return alt, az
 
-        if self.do_flip(alt, az, tracking=tracking):
+        # A refreshed SET must not issue STATUS after its rate-limit wait;
+        # that would consume the transmission slot reserved for the movement.
+        flip = (self.do_flip(alt, az, tracking=tracking, current_position=current_position)
+                if current_position is not None else self.do_flip(alt, az, tracking=tracking))
+        if flip:
             flip_alt = 180 - alt
             flip_az = (az + 180) % 360
             logger.debug(

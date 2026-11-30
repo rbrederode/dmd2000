@@ -7,6 +7,7 @@ import pytest
 from dsh.drivers.md01.md01_driver import MD01Driver
 from dsh.drivers.md01.md01_msg import MD01Msg
 from sdk.util.xbase import XTimeoutWaitingForResponse
+from sdk.util.xbase import XInvalidTransition
 from sdk.models.dsh import DishModel
 
 
@@ -369,3 +370,97 @@ def test_md01_stop_allows_same_set_command_to_be_sent_again():
         MD01Msg.CMD_STOP,
         MD01Msg.CMD_SET,
     ]
+
+
+def tracking_driver(monkeypatch, responses):
+    driver = make_driver()
+    driver.md01_config.short_way = False
+    driver.dsh_model.target = SimpleNamespace(id='Sun')
+    driver.dsh_model.pointing_altaz = {'alt': 40., 'az': 200.}
+    clock, events = [0.], []
+    def wait(command):
+        clock[0] += 1.
+        events.append('wait')
+    def calculate(target):
+        events.append('calculate')
+        return SimpleNamespace(alt=SimpleNamespace(degree=40.+.2*clock[0]),
+                               az=SimpleNamespace(degree=200.+.2*clock[0]))
+    driver._rate_limit_wait = wait
+    driver.get_desired_altaz = calculate
+    sockets = [FakeSocket(chunks) for chunks in responses]
+    available = iter(sockets)
+    monkeypatch.setattr('dsh.drivers.md01.md01_driver.socket.socket', lambda *a, **k: next(available))
+    monkeypatch.setattr('dsh.drivers.md01.md01_driver.time.sleep', lambda _: None)
+    return driver, clock, events, sockets
+
+
+def set_packet(alt, az):
+    message = MD01Msg()
+    message.set_cmd(MD01Msg.CMD_SET)
+    message.set_position(alt, az)
+    return message.to_data()
+
+
+@pytest.mark.parametrize('operation', ['_track', '_scan'])
+def test_moving_target_is_recalculated_after_rate_limit(monkeypatch, operation):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [[MD01_RESPONSE]])
+    getattr(driver, operation)(40., 200.)
+    assert events == ['wait', 'calculate']
+    assert sockets[0].sent == set_packet(40.2, 200.2)
+    assert driver.dsh_model.desired_altaz == {'alt': 40.2, 'az': 200.2}
+    assert driver._last_set_command_data == sockets[0].sent
+
+
+def test_tracking_retry_recalculates_again_after_its_wait(monkeypatch):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [[], [MD01_RESPONSE]])
+    driver._track(40., 200.)
+    assert events == ['wait', 'calculate', 'wait', 'calculate']
+    assert sockets[0].sent == set_packet(40.2, 200.2)
+    assert sockets[1].sent == set_packet(40.4, 200.4)
+    assert driver.dsh_model.desired_altaz == {'alt': 40.4, 'az': 200.4}
+    assert driver._last_set_command_data == sockets[1].sent
+
+
+def test_tracking_refresh_is_not_skipped_when_initial_position_was_duplicate(monkeypatch):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [[MD01_RESPONSE]])
+    driver._last_set_command_data = set_packet(40., 200.)
+    driver._track(40., 200.)
+    assert events == ['wait', 'calculate']
+    assert sockets[0].sent == set_packet(40.2, 200.2)
+
+
+def test_duplicate_fresh_position_does_not_open_socket(monkeypatch):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [])
+    driver._last_set_command_data = set_packet(40.2, 200.2)
+    driver._track(40., 200.)
+    assert events == ['wait', 'calculate']
+    assert not sockets
+
+
+def test_refreshed_tracking_position_still_checks_limits(monkeypatch):
+    driver, _, _, sockets = tracking_driver(monkeypatch, [])
+    driver.get_desired_altaz = lambda _: SimpleNamespace(
+        alt=SimpleNamespace(degree=91.), az=SimpleNamespace(degree=200.))
+    with pytest.raises(XInvalidTransition, match='outside dish limits'):
+        driver._track(40., 200.)
+    assert not sockets
+    assert driver._last_set_command_data is None
+
+
+def test_slew_keeps_fixed_destination_despite_target_and_wait(monkeypatch):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [[MD01_RESPONSE]])
+    driver._slew(40., 200.)
+    assert events == ['wait']
+    assert sockets[0].sent == set_packet(40., 200.)
+
+
+def test_refresh_short_way_selection_does_not_issue_another_status(monkeypatch):
+    driver, _, events, sockets = tracking_driver(monkeypatch, [[MD01_RESPONSE]])
+    driver.md01_config.short_way = True
+    driver.md01_config.max_alt = 180.
+    status_reads = []
+    driver._get_md01_altaz = lambda: status_reads.append(True) or (40., 200.)
+    driver._track(40., 200.)
+    assert len(status_reads) == 1  # Initial selection only; refresh uses cached feedback.
+    assert events == ['wait', 'calculate']
+    assert sockets[0].sent == set_packet(40.2, 200.2)

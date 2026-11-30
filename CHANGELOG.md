@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- MD01 tracking and scan SET commands refresh the desired target position after the controller rate-limit wait on every transmission attempt, including retries. Refreshed positions retain encoder selection, limit checks and duplicate suppression; fixed slew destinations remain unchanged.
+
 - TM arms offset trajectories and digitiser acquisition for a common UTC epoch two seconds ahead after preparation. DM holds the initial offset until that epoch; streaming DIG drains pre-roll before recording, while acquisition without an epoch remains immediate. Scheduled starts reject late/unprepared requests, preserve epochs across retries/integrations, and are invalidated by stop/target changes. Other pointing modes retain their existing sequencing. Restart TM, DM and DIG together for this interface addition.
 
 - Observation setup waits for digitiser frequency, bandwidth, sample-rate and load-setting acknowledgements before requesting auto gain, preventing calibration from blocking those setters past their request timeouts.
