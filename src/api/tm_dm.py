@@ -34,12 +34,14 @@ PROPERTY_TARGET         = 'target'           # Set target model
 PROPERTY_CAPABILITY     = 'capability'       # Set dish capability
 PROPERTY_MODE           = 'mode'             # Set dish mode
 PROPERTY_POINTING       = 'pointing'         # Get dish pointings for time range
+PROPERTY_SCAN_START     = 'scan_start'       # Arm current offset target: obs_id, tgt_idx, start_utc
 
 PROPERTIES = dmd_protocol.PROPERTIES + (
     PROPERTY_TARGET,
     PROPERTY_CAPABILITY,
     PROPERTY_MODE,
     PROPERTY_POINTING,
+    PROPERTY_SCAN_START,
 )   
 
 # Allowable msg fields and types defining their format     

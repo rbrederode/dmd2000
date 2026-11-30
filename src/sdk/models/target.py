@@ -62,6 +62,7 @@ class OffsetScan(BaseModel):
         "rate": And(float, lambda v: isinstance(v, float)),                                 # Signed scan rate relative to target centre in degrees per second
         "angle": And(float, lambda v: isinstance(v, float)),                                # Angle in degrees for offset scans or five-point scans (e.g. 0.0 degree)
         "start": Or(None, And(datetime, lambda v: v is None or isinstance(v, datetime))),   # Scan start date and time
+        "wait_for_start": bool,  # Hold at the initial offset until explicitly armed by TM
     })
 
     def __init__(self, **kwargs):
@@ -72,7 +73,8 @@ class OffsetScan(BaseModel):
             "offset": 1.0,                          # Offset in degrees for offset scans or five-point scans (e.g. 0.1 degree)
             "rate": 1.0,                            # Signed scan rate relative to target centre in degrees per second
             "angle": 0.0,                           # Angle in degrees for offset scans or five-point scans (e.g. 0.0 degree)
-            "start": None                           # Scan start date and time
+            "start": None,                          # Scan start date and time
+            "wait_for_start": False,
         }
 
         # Apply defaults if not provided in kwargs

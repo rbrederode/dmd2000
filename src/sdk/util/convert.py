@@ -132,6 +132,15 @@ def datetime_to_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
+def parse_start_utc(value: str | datetime) -> datetime:
+    """Parse a scheduled start, requiring an explicit timezone, and return UTC."""
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if not isinstance(value, datetime) or value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError('start_utc must be an ISO datetime with an explicit timezone')
+    return value.astimezone(timezone.utc)
+
+
 def parse_utc_datetime(value: str) -> datetime:
     """Parse an ISO date/time string and return a timezone-aware UTC datetime.
 

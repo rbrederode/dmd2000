@@ -120,6 +120,50 @@ def test_disconnected_digitiser_stays_configuring_until_timeout(monkeypatch):
     assert config_timers[0].get_timer_action() == observation.timeout_ms_config
 
 
+@pytest.mark.parametrize('settings', [
+    ('center_freq',), ('bandwidth',), ('sample_rate',), ('load_active',),
+    ('center_freq', 'bandwidth', 'sample_rate'),
+])
+@pytest.mark.parametrize('token', ['AUTO', 'AUTO1'])
+def test_auto_gain_waits_for_radio_setting_acknowledgements(monkeypatch, settings, token):
+    oet, observation = _configured_resource_fixture()
+    digitiser = oet.telmodel.dig_store.dig_list[0]
+    digitiser.tm_connected = CommunicationStatus.ESTABLISHED
+    target_config = observation.get_target_config_by_index(0)
+    target_config.gain = token
+    observation.auto_gain_cache = {}
+    observation.get_current_tgt_scan().gain = 0.0
+    digitiser.gain = 20.0
+    expected = {key: getattr(digitiser, key) for key in settings}
+    for key in settings:
+        setattr(digitiser, key, True if key == 'load_active' else 0.0)
+
+    sent = []
+
+    def capture_config(old, new, action):
+        sent.append(dict(new))
+        return action
+
+    oet.tm.update_dig_configuration = capture_config
+    monkeypatch.setattr(oet_module.Timer, 'manager', SimpleNamespace(
+        get_timers_by_keyword=lambda _name: [],
+    ))
+
+    assert oet.configure_resources(observation, Action()) is False
+    assert 'gain' not in sent[-1]
+    assert all(key in sent[-1] for key in settings)
+
+    # A partial acknowledgement must not start calibration early.
+    for index, (key, value) in enumerate(expected.items()):
+        setattr(digitiser, key, value)
+        assert oet.configure_resources(observation, Action()) is False
+        if index < len(expected) - 1:
+            assert 'gain' not in sent[-1]
+
+    assert sent[-1]['gain'] == token
+    assert not any(key in sent[-1] for key in settings)
+
+
 @pytest.mark.parametrize(
     ("pointing_type", "pointing_state"),
     [
@@ -371,3 +415,39 @@ def test_assign_resources_snapshots_resolved_dish_location():
     assert observation.longitude == dish.longitude
     assert observation.height == dish.height
     assert ObsModel.from_dict(observation.to_dict()).height == dish.height
+
+
+@pytest.mark.parametrize('pointing', [PointingType.OFFSET_SCAN, PointingType.FIVE_POINT_SCAN,
+                                    PointingType.DRIFT_SCAN, PointingType.NON_SIDEREAL_TRACK])
+def test_only_offset_scans_get_common_future_epoch(monkeypatch, pointing):
+    oet, observation = _configured_resource_fixture()
+    observation.get_current_tgt_scan_set().scan_iterations = 1
+    dig = oet.telmodel.dig_store.dig_list[0]
+    dig.tm_connected = CommunicationStatus.ESTABLISHED
+    target = observation.get_target_by_index(0)
+    target.pointing = pointing
+    target.scan = SimpleNamespace(start=None, wait_for_start=True)
+    sent_dish, sent_dig = [], []
+    def record_dish(old, new, action):
+        sent_dish.append(new)
+        return action
+    def record_dig(old, new, action):
+        sent_dig.append(new)
+        return action
+    oet.tm.update_dsh_configuration = record_dish
+    oet.tm.update_dig_configuration = record_dig
+    monkeypatch.setattr(oet_module.Timer, 'manager', SimpleNamespace(get_timers_by_keyword=lambda _: []))
+    before = datetime.now(timezone.utc)
+    assert oet.start_obs_scanning(observation, Action())
+    instruction = sent_dig[-1]['scanning']
+    if pointing == PointingType.OFFSET_SCAN:
+        assert instruction['start_utc'] == sent_dish[-1]['scan_start']['start_utc']
+        assert 1.9 < (target.scan.start-before).total_seconds() < 2.1
+        # A second integration keeps the same epoch and does not re-arm DM.
+        dig.scanning = instruction
+        assert oet.start_obs_scanning(observation, Action())
+        assert len(sent_dish) == 1
+        assert sent_dig[-1]['scanning'] == instruction
+    else:
+        assert not sent_dish
+        assert 'start_utc' not in instruction

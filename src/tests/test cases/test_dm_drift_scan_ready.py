@@ -87,6 +87,22 @@ def test_md01_drift_scan_reports_ready_once_after_slew():
     assert dish_manager._log_pointing.call_count == 2
 
 
+def test_scheduled_offset_reports_ready_without_starting_trajectory():
+    from sdk.models.target import OffsetScan
+    driver = SlewingMD01Driver()
+    driver.target.pointing = PointingType.OFFSET_SCAN
+    driver.target.scan = OffsetScan(wait_for_start=True)
+    driver.target.start_scan = Mock()
+    driver.scan = Mock()
+    manager, updates, event = make_polling_manager(driver)
+    manager.process_timer_event(event)
+    manager.process_timer_event(event)
+    driver.scan.assert_not_called()
+    driver.target.start_scan.assert_not_called()
+    assert driver.get_pointing_state() == PointingState.READY
+    assert len(updates) == 1
+
+
 @pytest.mark.parametrize('mode', [DishMode.STANDBY_FP, DishMode.CONFIG, DishMode.UNKNOWN])
 @pytest.mark.parametrize('pointing', [PointingType.SIDEREAL_TRACK, PointingType.OFFSET_SCAN, PointingType.FIVE_POINT_SCAN])
 def test_ready_poll_does_not_start_retained_target_outside_operate(mode, pointing):

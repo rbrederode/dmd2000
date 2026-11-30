@@ -1,5 +1,6 @@
 from copy import deepcopy
 from datetime import datetime, timezone
+import math
 import logging
 import json
 import numpy as np
@@ -15,6 +16,7 @@ from sdk.env.app import App
 from sdk.ipc.message import APIMessage
 from sdk.ipc.message import AppMessage
 from sdk.ipc.action import Action
+from sdk.util.convert import parse_start_utc
 from sdk.ipc.tcp_client import TCPClient
 from sdk.ipc.tcp_server import TCPServer
 from sdk.models.app import AppModel
@@ -74,6 +76,7 @@ class Digitiser(App):
 
         self._scan_samples_generation = 0
         self._scan_samples_generation_lock = threading.Lock()
+        self._scan_transition_lock = threading.Lock()
         self._sdr_disconnect_advice_sent = False
         self._sdr_disconnect_advice_lock = threading.Lock()
         self._idle_poweroff_seconds = 300
@@ -304,10 +307,14 @@ class Digitiser(App):
                     # If scanning is active, ensure sample reads are running immediately.
                     if self.dig_model.scanning:
 
+                        scheduled = (self.dig_model.scanning.get('start_utc')
+                                     if isinstance(self.dig_model.scanning, dict) else None)
+                        delay_ms = max(0, math.ceil((parse_start_utc(scheduled)-datetime.now(timezone.utc)).total_seconds()*1000)) if scheduled else 0
+
                         # Two timers run in parallel: one can send the previous read
                         # while the SDR worker services the other read.
                         for i in range(1, 3):
-                            action.set_timer_action(Action.Timer(name=f"scan_samples_{i}", timer_action=0, echo_data=scan_generation))
+                            action.set_timer_action(Action.Timer(name=f"scan_samples_{i}", timer_action=delay_ms, echo_data=scan_generation))
                                 
                     else:    
                         # Stop active scan_samples timers. Already queued events are
@@ -430,6 +437,15 @@ class Digitiser(App):
             if not self._is_current_scan_samples_generation(scan_generation):
                 logger.debug(f"Digitiser ignoring stale {event.name} timer event from generation {scan_generation}; current generation is {self._current_scan_samples_generation()}.")
                 return action
+
+            scheduled = (self.dig_model.scanning.get('start_utc')
+                         if isinstance(self.dig_model.scanning, dict) else None)
+            if scheduled:
+                remaining = (parse_start_utc(scheduled)-datetime.now(timezone.utc)).total_seconds()
+                if remaining > 0:
+                    action.set_timer_action(Action.Timer(name=event.name,
+                        timer_action=max(1, math.ceil(remaining*1000)), echo_data=scan_generation))
+                    return action
             
             sample_context = self._sample_context()
             # Invoke the read_samples method to read samples from the SDR
@@ -743,8 +759,26 @@ class Digitiser(App):
 
     def set_scanning(self, value):
         """Invalidate in-flight reads before resetting a changed acquisition phase."""
+        scheduled = value.get('start_utc') if isinstance(value, dict) else None
+        start = parse_start_utc(scheduled) if scheduled is not None else None
+        changed = value != self.dig_model.scanning
+        if start is not None and changed and start <= datetime.now(timezone.utc):
+            raise ValueError('Sampling start_utc has already passed')
+        if not changed and value:
+            return  # Idempotent acknowledgement/retry; preserve live reads.
+        generation = None
         if hasattr(self, "_scan_samples_generation_lock"):
-            self._advance_scan_samples_generation()
+            generation = self._advance_scan_samples_generation()
+        if not hasattr(self, '_scan_transition_lock'):
+            self._scan_transition_lock = threading.Lock()
+        # Serialise reset/priming with stop. Cancellation invalidates reads
+        # before waiting for this lock, then stops any producer primed in flight.
+        with self._scan_transition_lock:
+            if generation is not None and not self._is_current_scan_samples_generation(generation):
+                return
+            self._set_scanning_phase(value, start, generation)
+
+    def _set_scanning_phase(self, value, start, generation):
         changed = value != self.dig_model.scanning
         if value and value != self.dig_model.scanning:
             advice_lock = getattr(self, "_sdr_disconnect_advice_lock", None)
@@ -757,7 +791,17 @@ class Digitiser(App):
             discarded = self.sdr.stream_reset()
             logger.info("Digitiser reset SDR stream for phase transition %s -> %s; discarded %d samples.",
                         self.dig_model.scanning, value, discarded)
-        self.dig_model.scanning = value
+        if start is not None and changed:
+            prepare = getattr(self.sdr, 'start_sampling_at', None)
+            if callable(prepare):
+                prepare(start.timestamp())
+            logger.info('Digitiser armed sampling for %s', start.isoformat())
+        if generation is None:
+            self.dig_model.scanning = value
+        else:
+            with self._scan_samples_generation_lock:
+                if generation == self._scan_samples_generation:
+                    self.dig_model.scanning = value
 
     def handle_field_get(self, api_call):
         """ Handles field get api calls.
@@ -935,6 +979,11 @@ class Digitiser(App):
 
         context = sample_context if sample_context is not None else self._sample_context()
 
+        # start_utc is acquisition control, not part of SDP's scan identity.
+        scanning = context['scanning']
+        if isinstance(scanning, dict):
+            scanning = {key: value for key, value in scanning.items() if key != 'start_utc'}
+
         # Extract sample metadata from the value dictionary
         read_counter = value.get('read_counter', 0)
         num_samples = value.get('num_samples', 0)
@@ -963,7 +1012,7 @@ class Digitiser(App):
             {"property": "read_counter", "value": read_counter},
             {"property": "read_start", "value": datetime.fromtimestamp(read_start, timezone.utc).isoformat()},
             {"property": "read_end", "value": datetime.fromtimestamp(read_end, timezone.utc).isoformat()},
-            {"property": "scanning", "value": context["scanning"]}
+            {"property": "scanning", "value": scanning}
            ]   
   
         for key in sdp_dig.STREAM_METADATA_PROPERTIES:

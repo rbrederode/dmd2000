@@ -72,6 +72,7 @@ class SDR:
 
         self._condition = threading.Condition()
         self._driver_lock = threading.Lock()
+        self._sampling_start_epoch = None
         self._producer_thread = None
         self._producer_running = False
         self._producer_error = None
@@ -222,6 +223,7 @@ class SDR:
 
         with self._condition:
             discarded = self.available
+            self._sampling_start_epoch = None
             self.read_pos = self.write_pos
             self.available = 0
             self._read_intervals.clear()
@@ -242,6 +244,15 @@ class SDR:
     def _producer_loop(self):
         while self._producer_running:
             try:
+                # Drain live pre-roll while waiting for the shared epoch. Never
+                # leave the hardware acquiring into an unread FIFO until T0.
+                remaining = ((self._sampling_start_epoch - time.time())
+                             if self._sampling_start_epoch is not None else 0)
+                if remaining > 0:
+                    count = min(self.producer_chunk_samples, max(1, math.ceil(remaining*self.sample_rate)))
+                    with self._driver_lock:
+                        self.driver._read_complex_samples(count)
+                    continue
                 read_start_monotonic = time.monotonic()
                 read_start_epoch = time.time()
                 with self._driver_lock:
@@ -566,6 +577,17 @@ class SDR:
         }
         metadata.update(self._producer_metrics_snapshot())
         return metadata, samples
+
+    def start_sampling_at(self, epoch):
+        """Prime acquisition now; discard live pre-roll until a UTC epoch."""
+        if epoch <= time.time():
+            raise XHardwareFailure('Sampling start_utc has already passed')
+        self._sampling_start_epoch = epoch
+        self._start_stream()
+        if time.time() >= epoch:
+            self.stream_reset()
+            raise XHardwareFailure('SDR preparation missed sampling start_utc')
+        logger.info('Stream SDR armed sampling for UTC epoch %.6f; discarding pre-roll.', epoch)
 
     def read_bytes(self):
         metadata, samples = self.read_samples()

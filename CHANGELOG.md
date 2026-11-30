@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- TM arms offset trajectories and digitiser acquisition for a common UTC epoch two seconds ahead after preparation. DM holds the initial offset until that epoch; streaming DIG drains pre-roll before recording, while acquisition without an epoch remains immediate. Scheduled starts reject late/unprepared requests, preserve epochs across retries/integrations, and are invalidated by stop/target changes. Other pointing modes retain their existing sequencing. Restart TM, DM and DIG together for this interface addition.
+
+- Observation setup waits for digitiser frequency, bandwidth, sample-rate and load-setting acknowledgements before requesting auto gain, preventing calibration from blocking those setters past their request timeouts.
+
+- Observation configuration timeouts allow until target arrival plus 30 seconds for controller polling and acquisition notification, including when the arrival estimate has just passed. The deadline remains bounded across repeated timeout events.
+
 - Last-error panels in Status and observation Results use a neutral grey background and border when no error is reported, retaining red styling for reported errors.
 
 - Added observation last-error messages and UTC timestamps above scan progress in expanded live and historical observations, using the app last-error styling. Older observations without diagnostics show "No error reported".

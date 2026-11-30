@@ -52,6 +52,38 @@ class BufferedBackend:
         self.active = False
 
 
+def test_scheduled_stream_discards_preroll_and_preserves_read_epoch(receiver):
+    epoch = time.time()+.12
+    receiver.start_sampling_at(epoch)
+    # Read workers may run early: the producer still supplies only post-epoch IQ.
+    metadata, samples = receiver.read_samples()
+    assert metadata['read_start'] >= epoch
+    assert metadata['read_start']-epoch < .1
+    assert metadata['num_samples'] == 10
+    assert metadata['sample_index_start'] == 0
+    assert sum(count for _, count in receiver.driver.reads[:2]) == 20  # Existing settling discard.
+    assert len(receiver.driver.reads) > 2  # Live pre-roll was drained too.
+    np.testing.assert_array_equal(samples, np.full(10, receiver.driver.phase))
+
+
+def test_scheduled_stream_cancel_clears_future_epoch(receiver):
+    receiver.start_sampling_at(time.time()+.12)
+    receiver.stream_reset()
+    assert receiver._sampling_start_epoch is None
+    assert receiver.available == 0
+    metadata, _ = receiver.read_samples()
+    assert metadata['num_samples'] == 10
+    assert metadata['sample_index_start'] == 0
+
+
+def test_scheduled_stream_reports_missed_preparation_deadline(receiver):
+    with pytest.raises(XHardwareFailure, match='preparation missed'):
+        receiver.start_sampling_at(time.time()+.005)
+    assert receiver._sampling_start_epoch is None
+    assert receiver._producer_thread is None
+    assert receiver.available == 0
+
+
 @pytest.fixture
 def receiver(monkeypatch):
     monkeypatch.setattr(stream, "SoapySDRDriver", BufferedBackend)
@@ -194,6 +226,15 @@ def digitiser():
     dig._scan_samples_generation_lock = threading.Lock()
     dig.sdp_api = sdp_dig.SDP_DIG()
     return dig
+
+
+def test_scheduled_sampling_preserves_sdp_scan_identity():
+    dig = digitiser()
+    dig.dig_model.scanning = dict(obs_id='obs001', tgt_idx=1, freq_scan=0, start_utc='2026-11-30T12:00:00Z')
+    advice = dig._construct_adv_to_sdp('success', '', dict(read_start=1., read_end=2.), b'')
+    metadata = {item['property']: item['value'] for item in advice.get_api_call()['metadata']}
+    assert metadata['scanning'] == dict(obs_id='obs001', tgt_idx=1, freq_scan=0)
+    assert 'start_utc' in dig.dig_model.scanning  # Sending does not mutate control state.
 
 
 def test_phase_is_invalidated_before_blocking_reset():

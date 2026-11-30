@@ -1389,7 +1389,7 @@ class DishDriver:
             
             # Step 2: Compute elapsed time
             now = datetime.now(timezone.utc)
-            elapsed = (now - target.scan.start).total_seconds() * u.s if target.scan.start is not None else 0 * u.s
+            elapsed = max(0.0, (now - target.scan.start).total_seconds()) * u.s if target.scan.start is not None else 0 * u.s
 
             # Step 3: Compute angular offset
             start_offset = target.scan.offset * u.deg

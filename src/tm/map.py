@@ -25,6 +25,7 @@ _config_to_property = {
     "capability":       tm_dm.PROPERTY_CAPABILITY,
     "mode":             tm_dm.PROPERTY_MODE,
     "target":           tm_dm.PROPERTY_TARGET,
+    "scan_start":       tm_dm.PROPERTY_SCAN_START,
     "scan_config":      tm_sdp.PROPERTY_SCAN_CONFIG,
     "obs_reset":        tm_sdp.PROPERTY_OBS_RESET,
     "obs_complete":     tm_sdp.PROPERTY_OBS_COMPLETE,
@@ -91,7 +92,7 @@ def get_property_name_value(config_item: str, value) -> (str, Any):
                     logger.error(f"Telescope Manager map: invalid MODE integer value {value} for property {property}")
                     return property, None
 
-        elif property in [tm_dig.PROPERTY_SCANNING, tm_dm.PROPERTY_TARGET, tm_sdp.PROPERTY_SCAN_CONFIG]:
+        elif property in [tm_dig.PROPERTY_SCANNING, tm_dm.PROPERTY_TARGET, tm_dm.PROPERTY_SCAN_START, tm_sdp.PROPERTY_SCAN_CONFIG]:
             if isinstance(value, bool):
                 return property, value
             elif isinstance(value, dict):

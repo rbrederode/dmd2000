@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 class ObservationExecutionTool:
 
+    OFFSET_START_LEAD_SECONDS = 2.0
+
     def __init__(self, telmodel:TelescopeModel, tm:"TelescopeManager"):
         
         # Lock for thread-safe allocation of shared resources
@@ -742,6 +744,11 @@ class ObservationExecutionTool:
         # Lookup the current target for the observation
         target = obs.get_target_by_index(obs.tgt_idx)
 
+        # Coordinated offset scans remain at their initial offset until both
+        # resources are configured and TM supplies their common UTC epoch.
+        if target is not None and target.pointing == PointingType.OFFSET_SCAN and getattr(target, 'scan', None) is not None:
+            target.scan.wait_for_start = True
+
         # Lookup the dish model for this observation
         dsh_model = next((dsh for dsh in self.telmodel.dsh_mgr.dish_store.dish_list if dsh.dsh_id == obs.dsh_id), None)
 
@@ -841,6 +848,13 @@ class ObservationExecutionTool:
                 if acquisition_allowed
                 else False
             )
+            if target.pointing == PointingType.OFFSET_SCAN:
+                if getattr(getattr(target, 'scan', None), 'start', None) is None:
+                    desired_scanning = False
+                elif (isinstance(desired_scanning, dict) and isinstance(dig_model.scanning, dict)
+                        and all(dig_model.scanning.get(key) == value for key, value in desired_scanning.items())
+                        and 'start_utc' in dig_model.scanning):
+                    desired_scanning['start_utc'] = dig_model.scanning['start_utc']
             # Keep active digitiser sample metadata aligned with the target scan,
             # even when no other digitiser hardware setting changes. Stop an active
             # digitiser while the dish has the wrong target, or while a sky scan is
@@ -848,6 +862,18 @@ class ObservationExecutionTool:
             if dig_model.scanning is not False and dig_model.scanning != desired_scanning:
                 old_dig_config['scanning'] = dig_model.scanning
                 new_dig_config['scanning'] = desired_scanning
+
+            # The digitiser processes requests concurrently. Auto gain holds
+            # the hardware lock, so sending it with radio setters can block
+            # their acknowledgements until their shorter timeouts expire.
+            # Let the existing response-driven configuration review send gain
+            # only once the prerequisite settings have been acknowledged.
+            if (TargetConfig.is_auto_gain_token(new_dig_config.get('gain'))
+                    and any(key in new_dig_config for key in
+                            ('center_freq', 'bandwidth', 'sample_rate', 'load_active'))):
+                new_dig_config.pop('gain')
+                old_dig_config.pop('gain', None)
+                logger.info("Observation Execution Tool deferring Digitiser auto gain for observation %s until radio and load settings are acknowledged.", obs.obs_id)
 
             if len(new_dig_config) > 0:
 
@@ -981,6 +1007,30 @@ class ObservationExecutionTool:
                 "tgt_idx": obs.tgt_idx,
                 "freq_scan": (obs.tgt_scan // target_scan_set.scan_iterations) if target_scan_set is not None else -1,
             }
+
+            target = obs.get_target_by_index(obs.tgt_idx)
+            if target is not None and target.pointing == PointingType.OFFSET_SCAN:
+                if target.scan.start is None:
+                    # Both requests must be queued together, after all previous
+                    # configuration acknowledgements, rather than relying on
+                    # their arrival order at the two independent processes.
+                    if any(timer.active for timer in Timer.manager.get_timers_by_keyword(f"{dig_model.dig_id}_req_timer")):
+                        return False
+                    start = datetime.now(timezone.utc) + timedelta(seconds=self.OFFSET_START_LEAD_SECONDS)
+                    target.scan.start = start
+                    instruction['start_utc'] = start.isoformat()
+                    action = self.tm.update_dsh_configuration({}, {
+                        'dsh_id': dsh_model.dsh_id, 'obs_id': obs.obs_id,
+                        'scan_start': {'obs_id': obs.obs_id, 'tgt_idx': obs.tgt_idx,
+                                       'start_utc': start.isoformat()},
+                    }, action)
+                    logger.info("Observation %s armed offset target %s and digitiser for %s.", obs.obs_id, obs.tgt_idx, start.isoformat())
+                elif isinstance(dig_model.scanning, dict) and all(
+                        dig_model.scanning.get(key) == instruction[key] for key in instruction):
+                    # Consecutive integrations of the same target continue the
+                    # original trajectory/acquisition rather than re-arming it.
+                    if 'start_utc' in dig_model.scanning:
+                        instruction['start_utc'] = dig_model.scanning['start_utc']
 
             # Instruct the digitiser to start scanning 
             old_dig_config['scanning'] = dig_model.scanning
@@ -1165,6 +1215,10 @@ class ObservationExecutionTool:
             on_target = False
         elif target.pointing == PointingType.DRIFT_SCAN and dish.pointing_state != PointingState.READY:
             on_target = False
+        elif (target.pointing == PointingType.OFFSET_SCAN
+                and getattr(getattr(target, 'scan', None), 'wait_for_start', False)
+                and dish.pointing_state == PointingState.READY):
+            pass  # Prepared at the initial offset; TM will arm the trajectory.
         elif target.pointing in [PointingType.FIVE_POINT_SCAN, PointingType.OFFSET_SCAN] and dish.pointing_state != PointingState.SCAN:
             on_target = False
 

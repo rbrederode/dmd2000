@@ -9,7 +9,7 @@ import socket
 import time
 import threading
 from concurrent.futures import Future
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # Import google api tools
 from google.auth.transport.requests import Request
@@ -668,6 +668,9 @@ class TelescopeManager(App):
             # If the api call is a capability state set property rsp message, update the Dish Model
             elif api_call.get('property','') == tm_dm.PROPERTY_CAPABILITY:
                 dsh_model.capability = Capability(api_call['value']) if api_call['value'] is not None else None
+
+            elif api_call.get('property','') == tm_dm.PROPERTY_SCAN_START:
+                logger.info("Dish %s acknowledged scheduled offset start: %s", dsh_id, api_call.get('value'))
 
             # If the api call is a target set property rsp message, update the Dish Model
             elif api_call.get('property','') == tm_dm.PROPERTY_TARGET:
@@ -1485,18 +1488,25 @@ class TelescopeManager(App):
 
                 # The dish target-acquisition timestamp initially contains the
                 # estimate returned by Dish Manager and is later replaced by the
-                # actual acquisition time. Wait while that timestamp is future.
+                # actual acquisition time. Allow 30 seconds after arrival for
+                # controller polling and the acquisition notification, even
+                # when the estimate has just passed. Keep the deadline anchored
+                # to arrival so repeated timer events cannot extend it forever.
                 now = datetime.now(timezone.utc)
-                if (isinstance(estimated_tgt_acq_dt, datetime) and estimated_tgt_acq_dt > now):
-                    delta_ms = int((estimated_tgt_acq_dt - now).total_seconds() * 1000)
+                acquisition_deadline = (
+                    estimated_tgt_acq_dt + timedelta(seconds=30)
+                    if isinstance(estimated_tgt_acq_dt, datetime) else None
+                )
+                if acquisition_deadline is not None and acquisition_deadline > now:
+                    delta_ms = max(1, int((acquisition_deadline - now).total_seconds() * 1000))
 
-                    message = f"Telescope Manager observation {obs.obs_id} configuration timeout occurred, but estimated target acquisition time is in the future" + \
-                         f" ({estimated_tgt_acq_dt})" + f" (delta: {delta_ms} ms)" + ", restarting observation configuring timer to wait for target acquisition."
+                    message = f"Telescope Manager observation {obs.obs_id} configuration timeout occurred, but the target acquisition deadline" + \
+                         f" ({acquisition_deadline}, arrival: {estimated_tgt_acq_dt} + 30 seconds)" + f" is in the future (delta: {delta_ms} ms)" + ", restarting observation configuring timer to wait for target acquisition."
                     
                     logger.info(message)
                     action.set_timer_action(Action.Timer(
                         name=f"obs_configuring_timer:{obs.obs_id}",
-                        timer_action=delta_ms + obs.timeout_ms_config, # Allow additional time for the Telescope Manager to be notified
+                        timer_action=delta_ms,
                         echo_data=obs))
                 else:
                     message = f"Telescope Manager observation {obs.obs_id} configuration timeout occurred, aborting observation"

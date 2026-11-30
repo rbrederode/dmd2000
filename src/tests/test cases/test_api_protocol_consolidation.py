@@ -55,6 +55,7 @@ def test_api_modules_preserve_interface_specific_extensions():
             tm_dm.PROPERTY_CAPABILITY,
             tm_dm.PROPERTY_MODE,
             tm_dm.PROPERTY_POINTING,
+            tm_dm.PROPERTY_SCAN_START,
         ),
         sdp_dig: (
             sdp_dig.PROPERTY_DIG_ID,

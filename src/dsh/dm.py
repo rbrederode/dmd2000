@@ -23,6 +23,7 @@ from dsh.drivers.motion.motion_driver import MotionDriver
 from sdk.env.app import App
 from sdk.ipc.message import APIMessage
 from sdk.ipc.action import Action
+from sdk.util.convert import parse_start_utc
 from sdk.ipc.message import AppMessage
 from sdk.ipc.tcp_client import TCPClient
 from sdk.ipc.tcp_server import TCPServer
@@ -410,6 +411,36 @@ class DM(App):
             action.set_msg_to_remote(rsp_msg)
             return action
 
+        if api_call.get('action_code') == 'set' and api_call.get('property') == tm_dm.PROPERTY_SCAN_START:
+            with dish_lock:
+                try:
+                    value = api_call.get('value')
+                    if not isinstance(value, dict):
+                        raise ValueError('scan_start requires obs_id, tgt_idx and start_utc')
+                    target_id, target = dish_driver.get_target_tuple()
+                    if (target is None or target.pointing != PointingType.OFFSET_SCAN or target.scan is None
+                            or target.obs_id != value.get('obs_id') or target.tgt_idx != value.get('tgt_idx')):
+                        raise ValueError('scan_start does not match the current offset target')
+                    start = parse_start_utc(value.get('start_utc'))
+                    duplicate = target.scan.start == start
+                    if not duplicate:
+                        if dish_driver.get_pointing_state() != PointingState.READY or dish_driver.dsh_model.mode != DishMode.OPERATE:
+                            raise ValueError('offset target must be READY in OPERATE before arming')
+                        if start <= datetime.now(timezone.utc):
+                            raise ValueError('offset start_utc has already passed')
+                        target.scan.wait_for_start = True
+                        target.scan.start = start
+                        action.set_timer_action(Action.Timer(
+                            name=f"offset_start:{dish_id}",
+                            timer_action=max(1, int((start-datetime.now(timezone.utc)).total_seconds()*1000)+1),
+                            echo_data={'dish_id': dish_id, 'target_id': target_id, 'start_utc': start.isoformat()}))
+                    logger.info("Dish %s armed offset target %s for %s", dish_id, target_id, start.isoformat())
+                    response = self._construct_rsp_to_tm(status=dmd_protocol.STATUS_SUCCESS, message='Offset scan armed', api_msg=api_msg, api_call=api_call)
+                except (ValueError, XBase) as exc:
+                    response = self._construct_rsp_to_tm(status=dmd_protocol.STATUS_ERROR, message=str(exc), api_msg=api_msg, api_call=api_call)
+                action.set_msg_to_remote(response)
+            return action
+
         # If the Telescope Manager API call is to set the dish mode
         if api_call.get('action_code','') == 'set' and api_call.get('property','') == tm_dm.PROPERTY_MODE:
 
@@ -420,6 +451,10 @@ class DM(App):
             with dish_lock:
                 try:
                     dish_driver.set_dish_mode(mode) # Handles invalid or None mode internally
+                    if mode != DishMode.OPERATE:
+                        _, target = dish_driver.get_target_tuple()
+                        if target is not None and target.pointing == PointingType.OFFSET_SCAN and target.scan.wait_for_start:
+                            target.scan.start = None  # Invalidate any queued scheduled start.
                 except XBase as e:
                     message = f"Dish Manager failed to set mode {mode.name if mode is not None else 'None'} for Dish {dish_id}: {e}"
                     logger.error(dish_driver.set_last_err(message))
@@ -691,6 +726,36 @@ class DM(App):
 
         action = Action()
 
+        if event.name.startswith('offset_start:'):
+            data = event.user_ref
+            dish_id = data['dish_id']
+            driver = self.dish_drivers.get(dish_id)
+            if driver is None:
+                return action
+            with self._get_dish_lock(dish_id):
+                target_id, target = driver.get_target_tuple()
+                start = parse_start_utc(data['start_utc'])
+                if (target is None or target.pointing != PointingType.OFFSET_SCAN
+                        or target_id != data['target_id'] or target.scan.start != start
+                        or driver.dsh_model.mode != DishMode.OPERATE
+                        or driver.get_pointing_state() != PointingState.READY):
+                    return action
+                remaining = (start-datetime.now(timezone.utc)).total_seconds()
+                if remaining > 0:
+                    action.set_timer_action(Action.Timer(name=event.name,
+                        timer_action=max(1, int(remaining*1000)+1), echo_data=data))
+                    return action
+                status = dmd_protocol.STATUS_SUCCESS
+                message = f'Dish {dish_id} starting offset scan at scheduled epoch {start.isoformat()}'
+                try:
+                    driver.scan()
+                    logger.info(message)
+                except XBase as exc:
+                    status = dmd_protocol.STATUS_ERROR
+                    message = str(exc)
+                self._send_status_adv_to_tm(action, target_id, target, status, message, dish_id=dish_id)
+            return action
+
         # Handle a driver timer e.g. driver_timer_dsh001_MD01Driver
         if "driver_timer" in event.name:
 
@@ -719,6 +784,16 @@ class DM(App):
 
                 # Remember whether this poll is the one that completes a slew.
                 previous_pointing_state = dish_driver.get_pointing_state()
+
+                if (target is not None and target.pointing == PointingType.OFFSET_SCAN
+                        and getattr(getattr(target, 'scan', None), 'wait_for_start', False) and target.scan.start is not None
+                        and previous_pointing_state == PointingState.READY
+                        and dish_driver.dsh_model.mode == DishMode.OPERATE):
+                    # Do not start a blocking controller STATUS transaction
+                    # across T0; the dedicated start event owns this transition.
+                    action.set_timer_action(Action.Timer(name=event.name,
+                        timer_action=dish_driver.get_poll_interval_ms()))
+                    return action
 
                 # Get latest AltAz from the dish driver called regardless of the current pointing state or dish mode
                 try:
@@ -773,14 +848,16 @@ class DM(App):
 
                     # Else if we are doing an offset or five point scan, tell the driver to scan it
                     elif target.pointing in [PointingType.OFFSET_SCAN, PointingType.FIVE_POINT_SCAN]:
-                        target.start_scan()
-                        try:
-                            dish_driver.scan()
-                        except XBase as e:
-                            status = dmd_protocol.STATUS_ERROR
-                            msg = f"Dish Manager failed to scan for Dish {dish_id} for target {target_id} in observation {target.obs_id}: {e}"
-                            logger.error(dish_driver.set_last_err(msg))
-                    self._send_status_adv_to_tm(action, target_id, target, status, msg, dish_id=dish_id)
+                        if not (target.pointing == PointingType.OFFSET_SCAN and getattr(getattr(target, 'scan', None), 'wait_for_start', False)):
+                            target.start_scan()
+                            try:
+                                dish_driver.scan()
+                            except XBase as e:
+                                status = dmd_protocol.STATUS_ERROR
+                                msg = f"Dish Manager failed to scan for Dish {dish_id} for target {target_id} in observation {target.obs_id}: {e}"
+                                logger.error(dish_driver.set_last_err(msg))
+                    if not (target.pointing == PointingType.OFFSET_SCAN and getattr(getattr(target, 'scan', None), 'wait_for_start', False) and previous_pointing_state == PointingState.READY):
+                        self._send_status_adv_to_tm(action, target_id, target, status, msg, dish_id=dish_id)
 
                 elif target is not None and dish_driver.get_pointing_state() == PointingState.TRACK:                     
                     try:
