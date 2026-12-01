@@ -89,18 +89,6 @@
     });
   }
 
-  const submit = document.querySelector("#submit-observation");
-  if (submit) {
-    submit.addEventListener("click", () => {
-      submit.textContent = "Submitted";
-      submit.classList.remove("is-primary");
-      window.setTimeout(() => {
-        submit.innerHTML = '<svg class="ico"><use href="#i-send" /></svg>Submit';
-        submit.classList.add("is-primary");
-      }, 1400);
-    });
-  }
-
   const requestedView = window.location.hash.slice(1);
   if (tabs.some((tab) => tab.dataset.tab === requestedView)) setActive(requestedView);
 

@@ -67,6 +67,12 @@ class OffsetScan(BaseModel):
 
     def __init__(self, **kwargs):
 
+        # JSON whole numbers (e.g. -6 degrees or 90 degrees) arrive as ints.
+        # Preserve their signed values while satisfying the float-valued model.
+        for key in ('offset', 'rate', 'angle'):
+            if type(kwargs.get(key)) is int:
+                kwargs[key] = float(kwargs[key])
+
         # Default values
         defaults = {
             "_type": "OffsetScan",
@@ -100,6 +106,9 @@ class FivePointScan(BaseModel):
     })
 
     def __init__(self, **kwargs):
+
+        if type(kwargs.get('offset')) is int:
+            kwargs['offset'] = float(kwargs['offset'])
 
         # Default values
         defaults = {
@@ -369,7 +378,9 @@ class TargetScanSet(BaseModel):
         usable_step = (freq_span - usable_sample_rate) / (self.freq_scans - 1) if self.freq_scans > 1 else 0
         self.freq_overlap = round(tgt_config.sample_rate - usable_step if self.freq_scans > 1 else 0, 4) # Overlap in the frequency domain (Hz) rounded to 4 decimals
         self.scan_iterations = int(np.ceil(tgt_config.integration_time / MAX_SCAN_DURATION_SEC))  # Number of iterations of a frequency scan, # e.g. 5 minutes of data will be 5 scans of 1 minute each
-        self.scan_duration = math.ceil(tgt_config.integration_time / self.scan_iterations) if self.scan_iterations > 1 else tgt_config.integration_time  # Duration of each scan in seconds
+        # Acquisition and Scan arrays use one-second bins, including when the
+        # requested integration fits into a single scan. Round up, never truncate.
+        self.scan_duration = math.ceil(tgt_config.integration_time / max(1, self.scan_iterations))
 
         logger.info(f"Target in {obs_id} Frequency-Iteration Scans: {self.freq_scans}-{self.scan_iterations} each of Scan Duration: {self.scan_duration} sec(s)")
         logger.info(f"Target in {obs_id} Sample Rate: {tgt_config.sample_rate} Hz, Overlap: {self.freq_overlap:.2f} Hz")

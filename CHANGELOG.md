@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add per-target filterbank controls to the observation designer for enabling, editing, disabling and removing output settings. Imported values are shown with milliseconds for time settings, MHz for subband frequencies and an explicit SIGPROC export data type. Validate capture-band/FFT compatibility before injection and retain editable imports with incompatible settings.
+
+- Permit fixed-dish drift observations without target AltAz in the designer. Imported pulsar sky coordinates and filterbank settings are preserved; non-steerable DRIFT dishes use their configured physical pointing, while steerable dishes still require explicit drift AltAz. Added a Dish fixed pointing source and altitude preview from the driver configuration.
+
+- Accept JSON integer values for offset-scan offset, rate and position angle, and five-point spacing, by normalizing them to floats before model validation. This permits definitions containing signed offsets such as `-6` without requiring `-6.0`.
+
+- Add Open definition and New observation to the designer, with selection from multi-observation JSON files, editing in the target form and undo for replacements. Imports preserve individual five-point directions, manual target names, filterbank settings, timeouts and calibration references; injection creates a fresh NOW observation with cleared execution state.
+
+- Designer validation refreshes TM's model before rejecting a selected dish missing from the cached model or lacking a digitiser assignment. Refresh dishes now requests a fresh TM snapshot, retains the selection and targets, and clears obsolete errors; missing selection, missing dish and missing digitiser have distinct messages.
+
+- Normalize whole-number scan durations such as `60.0` to integer seconds when constructing scan models and loading scans, and round planned integrations up to whole-second bins even for single-iteration targets. This fixes SDP configuration failures when reusing LOAD calibrations saved by the designer. Scan cleanup now tolerates incomplete initialization.
+
+- Selecting a designer target now opens it for editing while updating its altitude chart. The sequence sits to the left of the editor on wide screens, with a New target control and protection against losing pending edits when switching or reordering targets.
+
+- Show designer sample-rate limits and entered values in MHz, identify invalid saved targets during preview, and validate before adding or sending them. Existing drafts with excessive sample rates remain editable; local validation failures no longer block submission after correction.
+
+- Observation design JSON previews now open in a dialog with visible validation errors. Target actions use accessible icons, and selecting a target displays a 24-hour altitude chart alongside the Sun, calculated at the selected dish location with local time labels and keyboard/pointer inspection.
+
+- Replace the Design tab mock-up with an observation designer: live dish selection, an offline Messier catalogue, manual sky/solar-system/AltAz targets, all five pointing modes, per-target receiver settings, ordered target editing, local drafts and validated JSON preview/download. Operators can inject NOW observations through the existing authenticated WEB-to-TM ODT flow; five-point entries expand into five scan positions.
+
 - Align RTL streaming hardware reads to 512-byte USB packets (256 complex samples), including the variable-sized final pre-roll read before a scheduled epoch, settling reads and producer chunks. This prevents non-packet-aligned pre-roll requests from triggering LIBUSB_ERROR_OVERFLOW while preserving consumer sample counts.
 
 - Exposed scheduled sampling preparation through both SDR wrapper layers, so streaming DIG performs settling and pre-roll before the UTC epoch rather than falling back to starting the backend at the deadline. Non-streaming backends retain timer-gated reads.

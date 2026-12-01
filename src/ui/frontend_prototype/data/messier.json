@@ -1,0 +1,887 @@
+{
+  "source": "OpenNGC (NGC.csv and addendum.csv), retrieved 2026-11-30; M102 uses NGC5866 coordinates.",
+  "url": "https://github.com/mattiaverga/OpenNGC",
+  "license": "CC-BY-SA-4.0",
+  "targets": [
+    {
+      "id": "M1",
+      "name": "Crab Nebula",
+      "type": "SNR",
+      "ra": 83.6332083,
+      "dec": 22.0144722,
+      "note": ""
+    },
+    {
+      "id": "M2",
+      "name": "NGC7089",
+      "type": "GCl",
+      "ra": 323.3625417,
+      "dec": -0.8233056,
+      "note": ""
+    },
+    {
+      "id": "M3",
+      "name": "NGC5272",
+      "type": "GCl",
+      "ra": 205.5467917,
+      "dec": 28.3754444,
+      "note": ""
+    },
+    {
+      "id": "M4",
+      "name": "NGC6121",
+      "type": "GCl",
+      "ra": 245.8975,
+      "dec": -26.5255278,
+      "note": ""
+    },
+    {
+      "id": "M5",
+      "name": "NGC5904",
+      "type": "GCl",
+      "ra": 229.640625,
+      "dec": 2.0826944,
+      "note": ""
+    },
+    {
+      "id": "M6",
+      "name": "Butterfly Cluster",
+      "type": "OCl",
+      "ra": 265.0864583,
+      "dec": -32.2541667,
+      "note": ""
+    },
+    {
+      "id": "M7",
+      "name": "Ptolemy's Cluster",
+      "type": "OCl",
+      "ra": 268.46325,
+      "dec": -34.7928333,
+      "note": ""
+    },
+    {
+      "id": "M8",
+      "name": "Lagoon Nebula",
+      "type": "Neb",
+      "ra": 270.9219583,
+      "dec": -24.3801667,
+      "note": ""
+    },
+    {
+      "id": "M9",
+      "name": "NGC6333",
+      "type": "GCl",
+      "ra": 259.7990833,
+      "dec": -18.51625,
+      "note": ""
+    },
+    {
+      "id": "M10",
+      "name": "NGC6254",
+      "type": "GCl",
+      "ra": 254.2874583,
+      "dec": -4.0993333,
+      "note": ""
+    },
+    {
+      "id": "M11",
+      "name": "Amas de l'Ecu de Sobieski,Wild Duck Cluster",
+      "type": "OCl",
+      "ra": 282.7749583,
+      "dec": -6.2700278,
+      "note": ""
+    },
+    {
+      "id": "M12",
+      "name": "NGC6218",
+      "type": "GCl",
+      "ra": 251.8105,
+      "dec": -1.9478333,
+      "note": ""
+    },
+    {
+      "id": "M13",
+      "name": "Hercules Globular Cluster",
+      "type": "GCl",
+      "ra": 250.4234583,
+      "dec": 36.4613056,
+      "note": ""
+    },
+    {
+      "id": "M14",
+      "name": "NGC6402",
+      "type": "GCl",
+      "ra": 264.4006667,
+      "dec": -3.2459167,
+      "note": ""
+    },
+    {
+      "id": "M15",
+      "name": "NGC7078",
+      "type": "GCl",
+      "ra": 322.49325,
+      "dec": 12.1668333,
+      "note": ""
+    },
+    {
+      "id": "M16",
+      "name": "Eagle Nebula",
+      "type": "Neb",
+      "ra": 274.7007083,
+      "dec": -13.8072222,
+      "note": ""
+    },
+    {
+      "id": "M17",
+      "name": "Checkmark Nebula,Lobster Nebula,Swan Nebula,omega Nebula",
+      "type": "Neb",
+      "ra": 275.1962917,
+      "dec": -16.1715278,
+      "note": ""
+    },
+    {
+      "id": "M18",
+      "name": "NGC6613",
+      "type": "OCl",
+      "ra": 274.9937083,
+      "dec": -17.1019722,
+      "note": ""
+    },
+    {
+      "id": "M19",
+      "name": "NGC6273",
+      "type": "GCl",
+      "ra": 255.657,
+      "dec": -26.2679444,
+      "note": ""
+    },
+    {
+      "id": "M20",
+      "name": "Trifid Nebula",
+      "type": "Neb",
+      "ra": 270.6754583,
+      "dec": -22.9718889,
+      "note": ""
+    },
+    {
+      "id": "M21",
+      "name": "NGC6531",
+      "type": "OCl",
+      "ra": 271.0560417,
+      "dec": -22.4900556,
+      "note": ""
+    },
+    {
+      "id": "M22",
+      "name": "NGC6656",
+      "type": "GCl",
+      "ra": 279.1008333,
+      "dec": -23.9034167,
+      "note": ""
+    },
+    {
+      "id": "M23",
+      "name": "NGC6494",
+      "type": "OCl",
+      "ra": 269.269875,
+      "dec": -18.9853333,
+      "note": ""
+    },
+    {
+      "id": "M24",
+      "name": "Small Sgr Star Cloud",
+      "type": "*Ass",
+      "ra": 274.2338333,
+      "dec": -18.5145556,
+      "note": ""
+    },
+    {
+      "id": "M25",
+      "name": "IC4725",
+      "type": "OCl",
+      "ra": 277.944875,
+      "dec": -19.1149444,
+      "note": ""
+    },
+    {
+      "id": "M26",
+      "name": "NGC6694",
+      "type": "OCl",
+      "ra": 281.32775,
+      "dec": -9.3836111,
+      "note": ""
+    },
+    {
+      "id": "M27",
+      "name": "Dumbbell Nebula",
+      "type": "PN",
+      "ra": 299.9015833,
+      "dec": 22.7210278,
+      "note": ""
+    },
+    {
+      "id": "M28",
+      "name": "NGC6626",
+      "type": "GCl",
+      "ra": 276.1370417,
+      "dec": -24.8698333,
+      "note": ""
+    },
+    {
+      "id": "M29",
+      "name": "NGC6913",
+      "type": "OCl",
+      "ra": 305.9907083,
+      "dec": 38.5076667,
+      "note": ""
+    },
+    {
+      "id": "M30",
+      "name": "NGC7099",
+      "type": "GCl",
+      "ra": 325.09175,
+      "dec": -23.1790833,
+      "note": ""
+    },
+    {
+      "id": "M31",
+      "name": "Andromeda Galaxy",
+      "type": "G",
+      "ra": 10.6847917,
+      "dec": 41.2690556,
+      "note": ""
+    },
+    {
+      "id": "M32",
+      "name": "NGC0221",
+      "type": "G",
+      "ra": 10.6742917,
+      "dec": 40.8652778,
+      "note": ""
+    },
+    {
+      "id": "M33",
+      "name": "Triangulum Galaxy,Triangulum Pinwheel",
+      "type": "G",
+      "ra": 23.4620417,
+      "dec": 30.6602222,
+      "note": ""
+    },
+    {
+      "id": "M34",
+      "name": "NGC1039",
+      "type": "OCl",
+      "ra": 40.5308333,
+      "dec": 42.7461389,
+      "note": ""
+    },
+    {
+      "id": "M35",
+      "name": "NGC2168",
+      "type": "OCl",
+      "ra": 92.2710833,
+      "dec": 24.3386389,
+      "note": ""
+    },
+    {
+      "id": "M36",
+      "name": "NGC1960",
+      "type": "OCl",
+      "ra": 84.0739167,
+      "dec": 34.14075,
+      "note": ""
+    },
+    {
+      "id": "M37",
+      "name": "NGC2099",
+      "type": "OCl",
+      "ra": 88.0764583,
+      "dec": 32.553,
+      "note": ""
+    },
+    {
+      "id": "M38",
+      "name": "NGC1912",
+      "type": "OCl",
+      "ra": 82.1770417,
+      "dec": 35.8549167,
+      "note": ""
+    },
+    {
+      "id": "M39",
+      "name": "NGC7092",
+      "type": "OCl",
+      "ra": 322.9513333,
+      "dec": 48.4381667,
+      "note": ""
+    },
+    {
+      "id": "M40",
+      "name": "M040",
+      "type": "**",
+      "ra": 185.5670833,
+      "dec": 58.0844444,
+      "note": ""
+    },
+    {
+      "id": "M41",
+      "name": "NGC2287",
+      "type": "OCl",
+      "ra": 101.49975,
+      "dec": -20.7542222,
+      "note": ""
+    },
+    {
+      "id": "M42",
+      "name": "Great Orion Nebula,Orion Nebula",
+      "type": "Cl+N",
+      "ra": 83.8186667,
+      "dec": -5.3896667,
+      "note": ""
+    },
+    {
+      "id": "M43",
+      "name": "Mairan's Nebula",
+      "type": "HII",
+      "ra": 83.88075,
+      "dec": -5.2674722,
+      "note": ""
+    },
+    {
+      "id": "M44",
+      "name": "Beehive,Praesepe Cluster",
+      "type": "OCl",
+      "ra": 130.0925,
+      "dec": 19.6720556,
+      "note": ""
+    },
+    {
+      "id": "M45",
+      "name": "Pleiades",
+      "type": "OCl",
+      "ra": 56.8691667,
+      "dec": 24.1052778,
+      "note": ""
+    },
+    {
+      "id": "M46",
+      "name": "NGC2437",
+      "type": "OCl",
+      "ra": 115.4450833,
+      "dec": -14.81,
+      "note": ""
+    },
+    {
+      "id": "M47",
+      "name": "NGC2422",
+      "type": "OCl",
+      "ra": 114.1459167,
+      "dec": -14.4826111,
+      "note": ""
+    },
+    {
+      "id": "M48",
+      "name": "NGC2548",
+      "type": "OCl",
+      "ra": 123.4299167,
+      "dec": -5.7504444,
+      "note": ""
+    },
+    {
+      "id": "M49",
+      "name": "NGC4472",
+      "type": "G",
+      "ra": 187.4448333,
+      "dec": 8.0004722,
+      "note": ""
+    },
+    {
+      "id": "M50",
+      "name": "NGC2323",
+      "type": "OCl",
+      "ra": 105.668625,
+      "dec": -8.3640278,
+      "note": ""
+    },
+    {
+      "id": "M51",
+      "name": "Whirlpool Galaxy",
+      "type": "G",
+      "ra": 202.469625,
+      "dec": 47.1951667,
+      "note": ""
+    },
+    {
+      "id": "M52",
+      "name": "NGC7654",
+      "type": "OCl",
+      "ra": 351.2016667,
+      "dec": 61.5931667,
+      "note": ""
+    },
+    {
+      "id": "M53",
+      "name": "NGC5024",
+      "type": "GCl",
+      "ra": 198.230125,
+      "dec": 18.1691111,
+      "note": ""
+    },
+    {
+      "id": "M54",
+      "name": "NGC6715",
+      "type": "GCl",
+      "ra": 283.763625,
+      "dec": -30.4785,
+      "note": ""
+    },
+    {
+      "id": "M55",
+      "name": "NGC6809",
+      "type": "GCl",
+      "ra": 294.9975,
+      "dec": -30.9620833,
+      "note": ""
+    },
+    {
+      "id": "M56",
+      "name": "NGC6779",
+      "type": "GCl",
+      "ra": 289.1479583,
+      "dec": 30.1845,
+      "note": ""
+    },
+    {
+      "id": "M57",
+      "name": "Ring Nebula",
+      "type": "PN",
+      "ra": 283.395875,
+      "dec": 33.0285833,
+      "note": ""
+    },
+    {
+      "id": "M58",
+      "name": "NGC4579",
+      "type": "G",
+      "ra": 189.4313333,
+      "dec": 11.8181944,
+      "note": ""
+    },
+    {
+      "id": "M59",
+      "name": "NGC4621",
+      "type": "G",
+      "ra": 190.5093333,
+      "dec": 11.6470278,
+      "note": ""
+    },
+    {
+      "id": "M60",
+      "name": "NGC4649",
+      "type": "G",
+      "ra": 190.9165833,
+      "dec": 11.5526944,
+      "note": ""
+    },
+    {
+      "id": "M61",
+      "name": "NGC4303",
+      "type": "G",
+      "ra": 185.47875,
+      "dec": 4.4736389,
+      "note": ""
+    },
+    {
+      "id": "M62",
+      "name": "NGC6266",
+      "type": "GCl",
+      "ra": 255.3025,
+      "dec": -30.1123611,
+      "note": ""
+    },
+    {
+      "id": "M63",
+      "name": "Sunflower Galaxy",
+      "type": "G",
+      "ra": 198.9555417,
+      "dec": 42.0292778,
+      "note": ""
+    },
+    {
+      "id": "M64",
+      "name": "Black Eye Galaxy,Evil Eye Galaxy",
+      "type": "G",
+      "ra": 194.1818333,
+      "dec": 21.6829722,
+      "note": ""
+    },
+    {
+      "id": "M65",
+      "name": "NGC3623",
+      "type": "G",
+      "ra": 169.733,
+      "dec": 13.0923611,
+      "note": ""
+    },
+    {
+      "id": "M66",
+      "name": "NGC3627",
+      "type": "G",
+      "ra": 170.0623333,
+      "dec": 12.9915278,
+      "note": ""
+    },
+    {
+      "id": "M67",
+      "name": "NGC2682",
+      "type": "OCl",
+      "ra": 132.833875,
+      "dec": 11.8119444,
+      "note": ""
+    },
+    {
+      "id": "M68",
+      "name": "NGC4590",
+      "type": "GCl",
+      "ra": 189.8667083,
+      "dec": -26.7430278,
+      "note": ""
+    },
+    {
+      "id": "M69",
+      "name": "NGC6637",
+      "type": "GCl",
+      "ra": 277.8467917,
+      "dec": -32.3479722,
+      "note": ""
+    },
+    {
+      "id": "M70",
+      "name": "NGC6681",
+      "type": "GCl",
+      "ra": 280.8026667,
+      "dec": -32.2918889,
+      "note": ""
+    },
+    {
+      "id": "M71",
+      "name": "NGC6838",
+      "type": "GCl",
+      "ra": 298.442125,
+      "dec": 18.7783889,
+      "note": ""
+    },
+    {
+      "id": "M72",
+      "name": "NGC6981",
+      "type": "GCl",
+      "ra": 313.3662917,
+      "dec": -12.5370556,
+      "note": ""
+    },
+    {
+      "id": "M73",
+      "name": "NGC6994",
+      "type": "Other",
+      "ra": 314.7332083,
+      "dec": -12.6355,
+      "note": ""
+    },
+    {
+      "id": "M74",
+      "name": "NGC0628",
+      "type": "G",
+      "ra": 24.1739583,
+      "dec": 15.7836667,
+      "note": ""
+    },
+    {
+      "id": "M75",
+      "name": "NGC6864",
+      "type": "GCl",
+      "ra": 301.5201667,
+      "dec": -21.9222222,
+      "note": ""
+    },
+    {
+      "id": "M76",
+      "name": "Barbell Nebula,Cork Nebula,Little Dumbbell Nebula",
+      "type": "PN",
+      "ra": 25.5820417,
+      "dec": 51.5754722,
+      "note": ""
+    },
+    {
+      "id": "M77",
+      "name": "NGC1068",
+      "type": "G",
+      "ra": 40.669625,
+      "dec": -0.0132778,
+      "note": ""
+    },
+    {
+      "id": "M78",
+      "name": "NGC2068",
+      "type": "RfN",
+      "ra": 86.6909167,
+      "dec": 0.0793056,
+      "note": ""
+    },
+    {
+      "id": "M79",
+      "name": "NGC1904",
+      "type": "GCl",
+      "ra": 81.044125,
+      "dec": -24.5242222,
+      "note": ""
+    },
+    {
+      "id": "M80",
+      "name": "NGC6093",
+      "type": "GCl",
+      "ra": 244.2604583,
+      "dec": -22.9751111,
+      "note": ""
+    },
+    {
+      "id": "M81",
+      "name": "Bode's Galaxy",
+      "type": "G",
+      "ra": 148.8882083,
+      "dec": 69.0653056,
+      "note": ""
+    },
+    {
+      "id": "M82",
+      "name": "Cigar Galaxy",
+      "type": "G",
+      "ra": 148.9697083,
+      "dec": 69.6793889,
+      "note": ""
+    },
+    {
+      "id": "M83",
+      "name": "Southern Pinwheel Galaxy",
+      "type": "G",
+      "ra": 204.2539583,
+      "dec": -29.8654167,
+      "note": ""
+    },
+    {
+      "id": "M84",
+      "name": "NGC4374",
+      "type": "G",
+      "ra": 186.2655833,
+      "dec": 12.8869722,
+      "note": ""
+    },
+    {
+      "id": "M85",
+      "name": "NGC4382",
+      "type": "G",
+      "ra": 186.3504583,
+      "dec": 18.1915,
+      "note": ""
+    },
+    {
+      "id": "M86",
+      "name": "NGC4406",
+      "type": "G",
+      "ra": 186.5489167,
+      "dec": 12.9462222,
+      "note": ""
+    },
+    {
+      "id": "M87",
+      "name": "Virgo Galaxy",
+      "type": "G",
+      "ra": 187.7059167,
+      "dec": 12.3911111,
+      "note": ""
+    },
+    {
+      "id": "M88",
+      "name": "NGC4501",
+      "type": "G",
+      "ra": 187.9965,
+      "dec": 14.4203889,
+      "note": ""
+    },
+    {
+      "id": "M89",
+      "name": "NGC4552",
+      "type": "G",
+      "ra": 188.915875,
+      "dec": 12.5563333,
+      "note": ""
+    },
+    {
+      "id": "M90",
+      "name": "NGC4569",
+      "type": "G",
+      "ra": 189.2074583,
+      "dec": 13.1629444,
+      "note": ""
+    },
+    {
+      "id": "M91",
+      "name": "NGC4548",
+      "type": "G",
+      "ra": 188.8602083,
+      "dec": 14.4963333,
+      "note": ""
+    },
+    {
+      "id": "M92",
+      "name": "NGC6341",
+      "type": "GCl",
+      "ra": 259.2802917,
+      "dec": 43.1365278,
+      "note": ""
+    },
+    {
+      "id": "M93",
+      "name": "NGC2447",
+      "type": "OCl",
+      "ra": 116.1217917,
+      "dec": -23.8530833,
+      "note": ""
+    },
+    {
+      "id": "M94",
+      "name": "NGC4736",
+      "type": "G",
+      "ra": 192.7210833,
+      "dec": 41.1204444,
+      "note": ""
+    },
+    {
+      "id": "M95",
+      "name": "NGC3351",
+      "type": "G",
+      "ra": 160.9904167,
+      "dec": 11.7038056,
+      "note": ""
+    },
+    {
+      "id": "M96",
+      "name": "NGC3368",
+      "type": "G",
+      "ra": 161.6905833,
+      "dec": 11.8199444,
+      "note": ""
+    },
+    {
+      "id": "M97",
+      "name": "Owl Nebula",
+      "type": "PN",
+      "ra": 168.6987917,
+      "dec": 55.0190278,
+      "note": ""
+    },
+    {
+      "id": "M98",
+      "name": "NGC4192",
+      "type": "G",
+      "ra": 183.4512083,
+      "dec": 14.9003333,
+      "note": ""
+    },
+    {
+      "id": "M99",
+      "name": "Coma Pinwheel,Virgo Cluster Pinwheel",
+      "type": "G",
+      "ra": 184.7066667,
+      "dec": 14.4165,
+      "note": ""
+    },
+    {
+      "id": "M100",
+      "name": "NGC4321",
+      "type": "G",
+      "ra": 185.7284583,
+      "dec": 15.8218056,
+      "note": ""
+    },
+    {
+      "id": "M101",
+      "name": "M102",
+      "type": "Dup",
+      "ra": 210.80225,
+      "dec": 54.3489444,
+      "note": ""
+    },
+    {
+      "id": "M102",
+      "name": "NGC5866",
+      "type": "G",
+      "ra": 226.6229167,
+      "dec": 55.7632222,
+      "note": "Conventional identification as NGC 5866; historical identification disputed."
+    },
+    {
+      "id": "M103",
+      "name": "NGC0581",
+      "type": "OCl",
+      "ra": 23.340875,
+      "dec": 60.658,
+      "note": ""
+    },
+    {
+      "id": "M104",
+      "name": "Sombrero Galaxy",
+      "type": "G",
+      "ra": 189.997625,
+      "dec": -11.6230556,
+      "note": ""
+    },
+    {
+      "id": "M105",
+      "name": "NGC3379",
+      "type": "G",
+      "ra": 161.956625,
+      "dec": 12.5816111,
+      "note": ""
+    },
+    {
+      "id": "M106",
+      "name": "NGC4258",
+      "type": "G",
+      "ra": 184.7395833,
+      "dec": 47.3039722,
+      "note": ""
+    },
+    {
+      "id": "M107",
+      "name": "NGC6171",
+      "type": "GCl",
+      "ra": 248.133,
+      "dec": -13.0536389,
+      "note": ""
+    },
+    {
+      "id": "M108",
+      "name": "NGC3556",
+      "type": "G",
+      "ra": 167.8790417,
+      "dec": 55.6741111,
+      "note": ""
+    },
+    {
+      "id": "M109",
+      "name": "NGC3992",
+      "type": "G",
+      "ra": 179.3999167,
+      "dec": 53.3745278,
+      "note": ""
+    },
+    {
+      "id": "M110",
+      "name": "NGC0205",
+      "type": "G",
+      "ra": 10.092,
+      "dec": 41.6853056,
+      "note": ""
+    }
+  ]
+}

@@ -50,6 +50,20 @@ class Scan:
                 retain_iq: Whether to retain full-resolution raw IQ samples in memory
         """
 
+        # Establish cleanup state before any validation/allocation can fail.
+        self._rlock = threading.RLock()
+        self.scan_model = scan_model
+        self._fb_file = None
+        self._fb_path = None
+        self.raw = None
+        self.pwr = None
+        duration = scan_model.duration
+        if isinstance(duration, float) and duration.is_integer():
+            duration = int(duration)
+            scan_model.duration = duration
+        if type(duration) is not int or duration < 0:
+            raise XSoftwareFailure(f'Scan duration must be a nonnegative whole number of seconds, got {duration!r}')
+
         # Compose a key from obs_id, tgt_idx, freq_scan (obs_id is unique per observation, digitiser and dish)
         
         # Do not compose a key for scans that are already marked as COMPLETE or synthesised, 
@@ -73,8 +87,6 @@ class Scan:
                 # Set the scan_iter in the model and update the counter
                 scan_model.scan_iter = scan_iter
                 Scan._scan_iter_counter[key] = scan_iter
-
-        self._rlock = threading.RLock()  # Lock for thread-safe access to shared resources
 
         with self._rlock:
 
@@ -127,9 +139,11 @@ class Scan:
 
     def __del__(self):
         """ Destructor to clean up resources when a Scan instance is deleted. """
-        logger.info(f"Scan {self.scan_model.scan_id} - Deleting scan instance and cleaning up resources.")
+        model = getattr(self, 'scan_model', None)
+        logger.info(f"Scan {getattr(model, 'scan_id', 'uninitialised')} - Deleting scan instance and cleaning up resources.")
         self._fb_close_writer()
-        self.del_iq()  # Flush IQ data from memory
+        if hasattr(self, '_rlock'):
+            self.del_iq()  # Flush IQ data from memory
 
     def equivalent(self, other):
         """ Check if this scan is equivalent to another scan (i.e. they have the same scan parameters).
@@ -218,7 +232,7 @@ class Scan:
 
     def _fb_close_writer(self):
         """ Close the scan's filterbank file if it is open. """
-        if self._fb_file is None:
+        if getattr(self, '_fb_file', None) is None:
             return
 
         try:

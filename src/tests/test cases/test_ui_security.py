@@ -92,6 +92,35 @@ def test_viewer_reads_operator_writes_and_admin_manages_users(secured, monkeypat
     assert len(calls) == 4
 
 
+def test_designer_submission_requires_operator_and_csrf(secured, monkeypatch):
+    from ui import observation_design
+    app, _ = secured
+    calls = []
+    def forward(method, url, **kwargs):
+        calls.append(method)
+        payload = {'telescope_model': {'dsh_mgr': {'dish_store': {'dish_list': [
+            {'dsh_id': 'dish003', 'dig_id': 'dig003'}]}}}}
+        return SimpleNamespace(status_code=200, json=lambda: {
+            'status': 'success', 'message': 'Accepted', 'payload': payload})
+    monkeypatch.setattr(observation_design.requests, 'request', forward)
+    data = {'title': 'Test design', 'dsh_id': 'dish003', 'targets': [{
+        'pointing': 'SIDEREAL_TRACK', 'source': 'messier', 'catalogue_id': 'M82',
+        'config': {'feed_type': 'H3T_1420', 'gain': 'AUTO1', 'center_freq': 1420400000,
+                   'bandwidth': 1000000, 'sample_rate': 2048000, 'integration_time': 60,
+                   'spectral_resolution': 4096}}]}
+    assert app.test_client().post('/api/design/submit', json=data).status_code == 401
+    viewer = app.test_client()
+    _, headers = login(viewer, 'viewer')
+    assert viewer.post('/api/design/submit', json=data, headers=headers).status_code == 403
+    operator = app.test_client()
+    _, headers = login(operator, 'operator')
+    assert operator.post('/api/design/submit', json=data).status_code == 400
+    assert calls == []
+    response = operator.post('/api/design/submit', json=data, headers=headers)
+    assert response.status_code == 200 and response.json['status'] == 'success'
+    assert calls == ['GET', 'POST']
+
+
 def test_admin_accounts_last_admin_guard_and_session_revocation(secured):
     app, security = secured
     client = app.test_client()

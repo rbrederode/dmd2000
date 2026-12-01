@@ -149,6 +149,11 @@ class ScanModel(BaseModel):
     }
 
     def __init__(self, **kwargs):
+        # JSON preserves 60.0 as a float. Integral second counts must remain
+        # usable as array dimensions when loading older saved metadata.
+        duration = kwargs.get('duration')
+        if isinstance(duration, float) and duration.is_integer():
+            kwargs['duration'] = int(duration)
         # Ignore snapshots written briefly before metadata was simplified.
         kwargs.pop("sdp_pipeline_config", None)
         # Backward compatibility for older persisted scan metadata and callers.

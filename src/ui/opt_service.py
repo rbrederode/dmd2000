@@ -241,6 +241,9 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
     from ui.diagnostics import register_diagnostics
     register_diagnostics(app, diagnostic_profile)
 
+    from ui.observation_design import register_observation_design
+    register_observation_design(app, web_url, web_token)
+
     from ui import commands
 
     @app.get('/api/commands')

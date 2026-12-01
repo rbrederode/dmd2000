@@ -45,6 +45,106 @@ Stop WEB with Ctrl+C; both listeners and running OPT workers are stopped.
 Restarting creates a new in-memory processing-job registry. Previously exported
 files remain on disk, but historical job folders are not automatically reopened.
 
+## Design an observation
+
+Open **Design**, enter a title and description, and select a dish from the active
+telescope model. Choose a target and its receiver settings, then **Add target**.
+Each entry retains its own feed, gain, frequency, bandwidth, sample rate,
+integration time and FFT size. Frequency fields use MHz; coordinates use decimal
+degrees. Targets can be edited, copied, reordered and removed.
+
+Choose **Open definition…** to select a JSON file from your computer. The loader
+accepts a single `ObsModel`, an `ObsList`, or an array of observation definitions,
+including the `{{NOW}}` templates used by `obs/inject.py`. If the file contains
+multiple observations, choose one and click **Load into designer**. Title,
+description, dish, target order, coordinates, scan parameters and receiver
+settings are loaded into the same editor. Individual five-point positions remain
+individual entries; a new five-point target can use either the full pattern or
+a chosen point. In a definition file, a consolidated five-point target uses
+`"direction": null` (or omits `direction`); the importer presents this as the full
+pattern. A comma-separated direction string is not a valid model value.
+Filterbank settings, observation timeouts, contact and calibration
+file lists are retained. Unsupported/invalid files produce an error without
+replacing the current design. Files are limited to 1 MiB and 500 targets per
+observation.
+
+Use **New observation** to start from scratch, or **Undo replace** to restore
+the design from before the last load/reset. Save edited definitions using
+**Preview JSON → Download JSON**, and reopen them later. Importing creates a new
+observation for execution: submission generates new IDs, applies NOW scheduling
+and uses the selected dish's current site information. Previously recorded scan
+results, states and timestamps are not replayed.
+
+The local Messier catalogue contains M1–M110. Manual ICRS/Galactic coordinates and
+solar-system bodies are also available. Sidereal tracking uses sky coordinates;
+non-sidereal tracking uses a solar-system body. Offset scans accept signed start
+offset, rate and position angle. Add a separate entry for a reverse sweep.
+Five-point scans expand into centre, north, south, east and west targets, with
+the specified integration at each position. Drift scans on steerable dishes use
+an explicit fixed altitude and azimuth. A non-steerable `DRIFT` dish uses its
+driver's configured physical pointing, so target AltAz can be omitted. Reference
+sky coordinates and target names (for example a pulsar's RA/Dec) are preserved
+without commanding tracking. Choose **Dish fixed pointing** when no reference
+coordinates are needed. The altitude preview then uses the DRIFT driver's fixed
+AltAz; sky-coordinate previews show the reference source's altitude over time.
+Imported filterbank settings remain attached to the target configuration.
+SIMBAD search is not included
+in this first version.
+
+Each target has a **Filterbank output** section. Choose **Enabled** to add output,
+**Disabled (retain settings)** to keep a configuration without recording it, or
+**Not configured** to remove it. Imported values populate the controls. Edit the
+time resolution and gap-fill averaging in **milliseconds**, the SIGPROC export
+data type (`uint8`, `uint16`, `float32`, `float64`), and optional sub-bandwidth and
+centre frequency in **MHz**. Blank/zero sub-bandwidth selects the full captured
+sample-rate band; blank centre uses each scan's centre frequency. Blank temporal
+resolution uses 1 ms, and blank gap averaging uses 0 ms. Data type and gap filling
+apply when OPT assembles the SIGPROC export; per-scan `-fb.dat` recordings remain
+unnormalised float32 spectra. Click **Update target** to apply changes.
+
+New configurations start with a time resolution compatible with the current
+sample rate and channel count. The designer checks the configured subband and
+FFT dimensions before submission, including every frequency setting in a tiled
+observation. Imported configurations can be opened for correction even if their
+capture settings are incompatible; they must be corrected or disabled before
+submission.
+
+**Save draft** stores the sequence and current editor settings in this browser.
+**Preview JSON** opens a dialog immediately, shows any missing fields or
+validation errors there, and displays the validated definition for downloading.
+Target actions use pencil, copy, arrow and bin icons, with tooltips and accessible
+labels. The target list sits to the left of the editor (above it on narrow
+screens). Clicking a target loads it for editing and displays its geometric altitude and the Sun's
+altitude over the next 24 hours from the selected dish. **Altitude preview**
+also plots the target currently in the editor before it is added. Curves are
+sampled every five minutes, with local dates/timezone on the axis; move over the
+chart or use arrow keys to inspect individual times. Offset/five-point curves
+show the target centre, while drift AltAz remains fixed. The planning calculation
+uses Astropy's [AltAz transformations](https://docs.astropy.org/en/stable/coordinates/example_gallery_plot_obs_planning.html),
+bundled Earth-orientation data and built-in solar-system ephemeris, without
+downloading astronomy data or applying atmospheric refraction.
+
+Use **Update target** to apply edits, **Cancel edit** to leave them unapplied,
+or **New target** to open a fresh entry. Unsaved edits must be updated or
+cancelled before switching targets or changing their order. Merely selecting an
+unchanged target still allows JSON preview and observation submission.
+
+**Submit observation** generates a fresh observation ID and UTC
+NOW scheduling window, then injects an ordinary `alston-rt.ui.odt` message through
+WEB to TM. The window budgets frequency coverage and rounded integrations plus
+five minutes per position for setup/slewing. This allowance is not a visibility
+or arrival prediction; TM retains its normal execution checks. Submission needs
+operator/admin access and uses the existing session/CSRF protection. If the
+response is lost, the designer displays the generated ID and blocks another
+submission until the user checks the schedule and reloads.
+
+Messier coordinates are adapted from [OpenNGC](https://github.com/mattiaverga/OpenNGC)
+(`database_files/NGC.csv` and `addendum.csv`, retrieved 2026-11-30), by Mattia
+Verga and contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The derived catalogue in `data/messier.json` retains that licence. It selects
+Messier entries, converts sexagesimal coordinates to decimal degrees, and uses
+NGC 5866 for the conventional, historically disputed M102 identification.
+
 ## Accounts and permissions
 
 Flask-Security manages username/password login, Argon2 password hashes, CSRF

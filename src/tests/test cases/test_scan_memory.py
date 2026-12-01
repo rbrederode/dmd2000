@@ -2,10 +2,48 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import os
+import pytest
 
 from sdk.models.fil import FilterBank
 from sdk.models.scan import ScanDataSource, ScanModel, ScanState, ScanType
 from obs.scan import Scan
+from sdk.util.xbase import XSoftwareFailure
+
+
+def test_float_duration_allocates_spectrum_and_filterbank_arrays(tmp_path):
+    model = _build_scan_model(duration=1.0,sample_rate=1000,spectral_resolution=10,
+        filter_bank=FilterBank(enabled=True,temporal_resolution=10.0))
+    assert type(model.duration) is int
+    model.duration = 1.0  # Runtime updates can also supply integral floats.
+    scan = Scan(model)
+    assert type(scan.scan_model.duration) is int
+    assert scan.spr.shape == (1,10) and scan.cal.shape == (1,10)
+    assert scan._fb_data.shape == (100,10)
+    assert scan.loaded_secs == scan._fb_loaded_secs == [False]
+
+
+def test_scan_rejects_fractional_duration_without_truncating_or_cleanup_error():
+    scan = Scan.__new__(Scan)
+    with pytest.raises(XSoftwareFailure,match='whole number of seconds'):
+        scan.__init__(_build_scan_model(duration=1.5))
+    assert scan.scan_model.duration == 1.5
+    scan.__del__()
+    Scan.__new__(Scan).__del__()  # Cleanup is also safe before __init__ runs.
+
+
+def test_scan_cleanup_after_array_allocation_failure(monkeypatch):
+    import io
+    handle = io.BytesIO()
+    def fail(scan):
+        scan.raw = np.ones(4)
+        scan._fb_file = handle
+        raise MemoryError('allocation failed')
+    monkeypatch.setattr(Scan,'init_data_arrays',fail)
+    scan = Scan.__new__(Scan)
+    with pytest.raises(MemoryError):
+        scan.__init__(_build_scan_model())
+    scan.__del__()
+    assert handle.closed and scan.raw is None
 
 
 def _build_scan_model(**overrides) -> ScanModel:

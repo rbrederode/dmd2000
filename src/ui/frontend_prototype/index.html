@@ -226,51 +226,65 @@
           </section>
         </section>
 
-        <section class="view" data-view="design">
+        <section class="view" data-view="design" id="design-workspace">
           <div class="zk-page-head">
-            <div class="zk-title">
-              <h1>Design Observation</h1>
-              <span class="zk-subtitle">Student-facing observation definition with visibility and safety checks.</span>
-            </div>
-            <div class="zk-actions">
-              <button class="zk-btn"><svg class="ico"><use href="#i-save" /></svg>Save draft</button>
-              <button class="zk-btn is-primary" id="submit-observation"><svg class="ico"><use href="#i-send" /></svg>Submit</button>
-            </div>
+            <div class="zk-title"><h1>Design observation</h1><span class="zk-subtitle">Build a sequence of targets and send it to Telescope Manager.</span></div>
+            <div class="zk-actions"><button class="zk-btn" id="design-new-observation" type="button">New observation</button><button class="zk-btn" id="design-open" type="button">Open definition…</button><input id="design-file" type="file" accept=".json,application/json" aria-label="Open observation definition JSON" hidden><button class="zk-btn" id="design-undo-replace" type="button" hidden>Undo replace</button><button class="zk-btn" id="design-save">Save draft</button><button class="zk-btn" id="design-refresh">Refresh dishes</button></div>
           </div>
-
-          <div class="design-grid">
-            <section class="zk-card panel form-panel">
-              <div class="form-grid">
-                <label class="zk-field">Title<input class="zk-input" value="M82 hydrogen line survey" /></label>
-                <label class="zk-field">Dish<select class="zk-select"><option>dish001 D=0.7m F/D=0.37</option><option>dish002 D=3m F/D=0.43</option></select></label>
-                <label class="zk-field">Target<input class="zk-input" value="M82" /></label>
-                <label class="zk-field">Pointing<select class="zk-select"><option>Sidereal Track</option><option>Drift Scan</option><option>AltAz</option></select></label>
-                <label class="zk-field">Feed<select class="zk-select"><option>H3T_1420</option><option>H7T_1420</option><option>LF_400</option></select></label>
-                <label class="zk-field">Gain<select class="zk-select"><option>Auto</option><option>12 dB</option><option>23 dB</option><option>45 dB</option></select></label>
-                <label class="zk-field">Centre frequency<input class="zk-input" value="1420400000" /></label>
-                <label class="zk-field">Bandwidth<input class="zk-input" value="1000000" /></label>
-                <label class="zk-field">Sample rate<input class="zk-input" value="2048000" /></label>
-                <label class="zk-field">Integration time<input class="zk-input" value="60" /></label>
-                <label class="zk-field">Scheduling start<input class="zk-input" type="datetime-local" value="2026-06-09T13:00" /></label>
-                <label class="zk-field">Scheduling end<input class="zk-input" type="datetime-local" value="2026-06-09T14:00" /></label>
-              </div>
-            </section>
-            <aside class="zk-card panel">
-              <div class="panel-head">
-                <div>
-                  <h2>Checks</h2>
-                  <p>Calculated from dish limits, target altitude, weather, and queue state.</p>
+          <p id="design-message" role="status" aria-live="polite"></p>
+          <div class="design-layout">
+            <div class="design-main">
+              <section class="zk-card panel">
+                <h2>Observation</h2>
+                <div class="form-grid">
+                  <label class="zk-field">Title<input id="design-title" class="zk-input" maxlength="255" placeholder="e.g. Solar offset scans" required></label>
+                  <label class="zk-field">Dish<select id="design-dish" class="zk-select" required><option value="">Loading dishes…</option></select></label>
+                  <label class="zk-field design-wide">Description<textarea id="design-description" class="zk-input" rows="2" maxlength="10000" placeholder="What would you like to measure?"></textarea></label>
                 </div>
+                <p id="design-dish-info" class="design-help"></p>
+              </section>
+              <div class="design-target-workspace">
+              <section class="zk-card panel design-sequence" aria-labelledby="design-sequence-heading">
+                <div class="panel-head"><div><h2 id="design-sequence-heading">Target sequence</h2><p id="design-count">No targets added</p></div><button class="zk-btn" id="design-new" type="button">New target</button></div>
+                <p class="design-help">Select a target to edit it and view its altitude.</p>
+                <ol id="design-targets" class="design-target-list"></ol>
+              </section>
+              <section class="zk-card panel design-editor" id="design-editor-panel" aria-labelledby="design-editor-heading">
+                <div class="panel-head"><div><h2 id="design-editor-heading">Add a target</h2><p>Choose a target from the list to edit it, or add a new target here.</p></div></div>
+                <form id="design-target-form"><fieldset id="design-target-fields" class="design-fields">
+                  <div class="form-grid" id="design-target-inputs"></div>
+                  <p id="design-source-info" class="design-help"></p>
+                  <p id="design-scan-info" class="design-help"></p>
+                  <h3>Feed and digitiser</h3><div class="form-grid" id="design-receiver-inputs"></div>
+                  <p class="design-help">Gain accepts dB, AUTO (each target), or AUTO1 (reuse the first result in that group). Frequency settings are in MHz. For a sample rate of 6 MHz, enter 6.</p>
+                  <h3>Filterbank output</h3>
+                  <div class="form-grid" id="design-filterbank-mode"></div>
+                  <div class="form-grid" id="design-filterbank-inputs" hidden></div>
+                  <p class="design-help" id="design-filterbank-help">Enable filterbank output to add settings to this target.</p>
+                  <div class="zk-actions"><button class="zk-btn is-primary" id="design-add" type="submit">Add target</button><button class="zk-btn" id="design-altitude-editor" type="button">Altitude preview</button><button class="zk-btn" id="design-cancel" type="button" hidden>Cancel edit</button></div>
+                </fieldset></form>
+              </section>
               </div>
-              <ul class="check-list">
-                <li><span class="zk-chip is-live">Pass</span> Target above 30 deg for full block</li>
-                <li><span class="zk-chip is-live">Pass</span> Dish and digitiser available</li>
-                <li><span class="zk-chip is-warn">Review</span> Auto gain will calibrate on first scan</li>
-                <li><span class="zk-chip is-live">Pass</span> Weather safety window acceptable</li>
-              </ul>
-              <div class="altitude-plot" aria-label="Altitude chart">
-                <span style="height:42%"></span><span style="height:50%"></span><span style="height:61%"></span><span style="height:70%"></span><span style="height:77%"></span><span style="height:74%"></span><span style="height:66%"></span><span style="height:58%"></span>
-              </div>
+              <section class="zk-card panel design-altitude-panel" id="design-altitude-panel" aria-labelledby="design-altitude-heading">
+                <div class="panel-head"><div><h2 id="design-altitude-heading">Altitude over the next 24 hours</h2><p id="design-altitude-title">Click a target in the sequence, or use Altitude preview above.</p></div></div>
+                <p id="design-altitude-message" role="status" aria-live="polite"></p>
+                <p id="design-altitude-stats" class="design-help"></p>
+                <div class="design-altitude-legend"><span class="design-target-key">Target</span><span class="design-sun-key">Sun</span></div>
+                <div id="design-altitude-plot" tabindex="0" role="group" aria-label="Altitude chart. Use left and right arrow keys to inspect times." hidden></div>
+                <p id="design-altitude-readout" class="design-altitude-readout" role="status" aria-live="polite"></p>
+                <p id="design-altitude-note" class="design-help"></p>
+              </section>
+            </div>
+            <aside class="zk-card panel design-summary">
+              <span class="zk-chip is-navy">NOW</span><h2>Ready to inject</h2>
+              <p>The scheduling window starts when you submit. Telescope Manager controls acquisition and execution.</p>
+              <dl id="design-summary"></dl>
+              <p class="design-help">The window includes 5 minutes per scan position for setup and slewing. This is an allowance, not an arrival prediction. TM applies its normal scheduling checks.</p>
+              <button class="zk-btn" id="design-preview">Preview JSON</button>
+              <button class="zk-btn is-primary" id="design-submit">Submit observation</button>
+              <p class="design-help">Submitting injects this observation into the live queue.</p>
+              <a href="#schedule" class="zk-btn" data-jump="schedule">View schedule</a>
+              <p class="design-help">Messier coordinates: <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">OpenNGC</a>, CC BY-SA 4.0. SIMBAD search is planned; manual ICRS and Galactic entry are available.</p>
             </aside>
           </div>
         </section>
@@ -622,8 +636,20 @@
       <button id="schedule-signal-generate" type="button" class="zk-btn is-primary" hidden>Generate signal display</button>
       <img id="schedule-signal-image" alt="Final-sample signal display" hidden />
     </dialog>
+    <dialog id="design-import-dialog" class="design-json-dialog" aria-labelledby="design-import-title">
+      <div class="schedule-signal-toolbar"><h2 id="design-import-title">Open observation definition</h2><button id="design-import-close" class="zk-btn" type="button">Close</button></div>
+      <p id="design-import-message" role="status" aria-live="polite"></p>
+      <label class="zk-field">Observation in file<select id="design-import-choices" class="zk-select"></select></label>
+      <button id="design-import-apply" class="zk-btn is-primary" type="button" disabled>Load into designer</button>
+    </dialog>
+    <dialog id="design-json-dialog" class="design-json-dialog" aria-labelledby="design-json-heading">
+      <div class="schedule-signal-toolbar"><h2 id="design-json-heading">Observation JSON preview</h2><button id="design-download" type="button" class="zk-btn" disabled>Download JSON</button><button id="design-json-close" type="button" class="zk-btn">Close</button></div>
+      <p id="design-json-message" role="status" aria-live="polite"></p>
+      <pre id="design-json" tabindex="0" hidden></pre>
+    </dialog>
     <script src="auth.js"></script>
     <script src="app.js"></script>
+    <script src="design.js"></script>
     <script src="diagnostics.js"></script>
     <script src="dish_status.js"></script>
     <script src="weather_status.js"></script>
