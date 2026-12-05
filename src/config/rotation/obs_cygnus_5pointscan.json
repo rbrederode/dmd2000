@@ -35,7 +35,7 @@
       "gain": 43,
       "center_freq": 1430000000,
       "bandwidth": 1000000,
-      "sample_rate": 6000000,
+      "sample_rate": 2048000,
       "integration_time": 120,
       "spectral_resolution": 4096,
       "tgt_idx": 0,
@@ -51,7 +51,7 @@
       "gain": 43,
       "center_freq": 1430000000,
       "bandwidth": 1000000,
-      "sample_rate": 6000000,
+      "sample_rate": 2048000,
       "integration_time": 120,
       "spectral_resolution": 4096,
       "tgt_idx": 1,
@@ -67,7 +67,7 @@
       "gain": 43,
       "center_freq": 1430000000,
       "bandwidth": 1000000,
-      "sample_rate": 6000000,
+      "sample_rate": 2048000,
       "integration_time": 120,
       "spectral_resolution": 4096,
       "tgt_idx": 3,
@@ -113,7 +113,7 @@
       },
       "scan": {
         "_type": "FivePointScan",
-        "offset": 2.0,
+        "offset": 0.0,
         "direction": null
       }
     },
