@@ -73,7 +73,7 @@
             "sdr_config": {
                 "ring_seconds": 10,
                 "read_timeout_sec": 10,
-                "settle_seconds": 2.0
+                "settle_seconds": 4.0
             },
             "sdr_eeprom": {},
             "last_update": {
