@@ -43,7 +43,7 @@ function harness() {
   return {get,field,calls,win,dishes,telescope,reject:()=>reject=true,shared:()=>shared};
 }
 
-test('Telescope loads first, edits one global file and does not change the live LST until TM applies it', async()=>{
+test('Telescope loads first, edits one global file and updates LST without TM', async()=>{
   const h=harness();
   await h.dishes.refresh();
   assert.deepEqual(h.calls.map(call=>call.resource),['profiles','telescope/config']);
@@ -58,7 +58,7 @@ test('Telescope loads first, edits one global file and does not change the live 
   assert.deepEqual(h.shared(),{name:'Updated Observatory',latitude:53.234123,longitude:0,height:null});
   assert.equal(h.dishes.admin.isDirty(),false);
   assert.match(h.get('dish-message').textContent,/all Config Profiles.*TM.*RESYNC/);
-  assert.equal(directClockUpdates,0);
+  assert.equal(directClockUpdates,1);
   h.get('dish-profile').value='local';await h.dishes.switchProfile();
   assert.equal(h.field('name').value,'Updated Observatory');
   assert.equal(h.field('longitude').value,'0');

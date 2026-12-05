@@ -28,6 +28,8 @@ wrappers configure the Python path automatically.
 
 ## Documentation
 
+- [Observation Scheduling Tool (OST): calendar bookings, SQLite storage and test environments](docs/ost.md)
+
 - [Offline observation editor: copy, move and delete archived SKY scans](docs/observation_editor.md)
 
 - [Moonhut network: static Mac/Pi/MD01 addresses and iPhone internet sharing](src/config/rotation/scripts/observation_network.md)

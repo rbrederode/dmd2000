@@ -62,6 +62,7 @@ class TelescopeModel:
     def __init__(self):
 
         self.config = TelescopeConfig()                            # Observatory-level configuration
+        self.scan_store_dir = None                                # Profile fallback before SDP reports arguments
         self.oda = ODAModel(id="oda001")                            # Observation Data Archive model
         self.tel_mgr = TelescopeManagerModel(id="telmgr001")        # Telescope Manager (App) model
         self.dsh_mgr = DishManagerModel(id="dshmgr001")             # Dish Manager (App) model
@@ -112,10 +113,11 @@ class TelescopeModel:
             scan_store_dir = self.sdp.app.arguments.get('scan_store_dir','~/') if self.sdp.app.arguments is not None else '~/'
             return os.path.expanduser(scan_store_dir)
         
-        return os.path.expanduser('~/')
+        return os.path.expanduser(self.scan_store_dir or '~/')
 
     def to_dict(self):
         return {
+            "schedule_sync": getattr(self, 'schedule_sync', None),
             "config": self.config.to_dict(),
             "oda": self.oda.to_dict(),
             "tel_mgr": self.tel_mgr.to_dict(),

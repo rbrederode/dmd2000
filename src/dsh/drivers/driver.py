@@ -31,6 +31,7 @@ class DishDriver:
         self._rlock = threading.RLock()  
 
         self.dsh_model = dsh_model      
+        self._stationary_slew_readings = 0
         self.persist_capability = None  # Bound to the active profile by Dish Manager.
         # The owning application can inject its trace writer after driver
         # construction. Keeping this out of driver constructors preserves
@@ -561,6 +562,8 @@ class DishDriver:
         previous_az = self.dsh_model.pointing_altaz.get("az", None) if self.dsh_model.pointing_altaz else None
 
         first_altaz = previous_alt is None or previous_az is None
+        if first_altaz or self.dsh_model.pointing_state != PointingState.SLEW:
+            self._stationary_slew_readings = 0
 
         # If first time reading AltAz, just update the dish model
         if first_altaz:
@@ -575,6 +578,7 @@ class DishDriver:
 
         # If the previous altaz was set and the dish has moved (alt_delta or az_delta is non-zero), update the dish model and log the movement
         if not first_altaz and (alt_delta != 0.0 or az_delta != 0.0):
+            self._stationary_slew_readings = 0
 
             logger.info(f"DishDriver {self.dsh_model.dsh_id} is pointing at AltAz " + \
                 f"(Alt: {alt}, Az: {az}) in pointing state: {self.dsh_model.pointing_state.name}, dish mode: {self.dsh_model.mode.name}.")
@@ -619,6 +623,7 @@ class DishDriver:
 
                     # Transition from SLEW to READY and set the target acquisition datetime to now
                     if self.dsh_model.pointing_state == PointingState.SLEW:
+                        self._stationary_slew_readings = 0
                         self.dsh_model.pointing_state = PointingState.READY
                         
                         now = datetime.now(timezone.utc)
@@ -634,13 +639,17 @@ class DishDriver:
                 
                 # If in SLEW, major issue, dish should have reached target AltAz, but stopped prematurely, set pointing state to UNKNOWN
                 elif self.dsh_model.pointing_state == PointingState.SLEW:
-                
-                    message = f"DishDriver {self.dsh_model.dsh_id} has prematurely stopped moving while SLEWing. " + \
-                        f"Transition to UNKNOWN pointing state.\n{self._diagnostic_snapshot()}"
-                    logger.warning(self.dsh_model.set_last_err(message))
+                    self._stationary_slew_readings += 1
+                    # One unchanged controller reading can occur before motion
+                    # starts or while the position feedback catches up.
+                    if self._stationary_slew_readings >= 2:
+                        message = f"DishDriver {self.dsh_model.dsh_id} has prematurely stopped moving while SLEWing " + \
+                            f"after 2 consecutive stationary readings outside target tolerance. " + \
+                            f"Transition to UNKNOWN pointing state.\n{self._diagnostic_snapshot()}"
+                        logger.warning(self.dsh_model.set_last_err(message))
 
-                    self.dsh_model.pointing_state = PointingState.UNKNOWN
-                    self.dsh_model.last_update = datetime.now(timezone.utc)
+                        self.dsh_model.pointing_state = PointingState.UNKNOWN
+                        self.dsh_model.last_update = datetime.now(timezone.utc)
 
         return altaz
 
@@ -955,6 +964,7 @@ class DishDriver:
             raise e
 
         # Set the dish mode to STOW
+        self._stationary_slew_readings = 0
         self.dsh_model.mode = DishMode.STOW
         self.dsh_model.pointing_state = PointingState.SLEW
         self.dsh_model.last_update = datetime.now(timezone.utc)
@@ -1251,6 +1261,7 @@ class DishDriver:
             raise XInvalidTransition(self.dsh_model.set_last_err(message) + f"\n{self.dsh_model.to_dict()}")
 
         # Update the desired AltAz in the dish model
+        self._stationary_slew_readings = 0
         self.set_desired_altaz(altaz)
 
         # If the dish is already at the desired AltAz within resolution, avoid entering SLEW.

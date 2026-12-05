@@ -83,8 +83,39 @@ def test_stationary_slew_still_rejects_position_beyond_one_step():
     driver._get_current_altaz = lambda: (46.7, 227.7)
 
     driver.get_current_altaz()
+    assert driver.dsh_model.pointing_state == PointingState.SLEW
+    assert driver.dsh_model.last_err_msg is None
 
+    driver.get_current_altaz()
     assert driver.dsh_model.pointing_state == PointingState.UNKNOWN
+    assert '2 consecutive stationary readings' in driver.dsh_model.last_err_msg
+
+
+def test_movement_resets_stationary_slew_count():
+    driver = make_ready_driver({'alt': 45.0, 'az': 10.0})
+    driver.dsh_model.pointing_state = PointingState.SLEW
+    driver.dsh_model.desired_altaz = {'alt': 45.0, 'az': 20.0}
+    readings = iter([(45.0, 10.0), (45.0, 11.0), (45.0, 11.0), (45.0, 11.0)])
+    driver._get_current_altaz = lambda: next(readings)
+    for _ in range(3):
+        driver.get_current_altaz()
+        assert driver.dsh_model.pointing_state == PointingState.SLEW
+    driver.get_current_altaz()
+    assert driver.dsh_model.pointing_state == PointingState.UNKNOWN
+
+
+def test_slew_reaches_ready_after_initial_stationary_reading():
+    driver = make_ready_driver({'alt': 11.4, 'az': 208.9})
+    driver.dsh_model.pointing_state = PointingState.SLEW
+    driver.dsh_model.desired_altaz = {'alt': 11.467041, 'az': 208.731155}
+    readings = iter([(11.4, 208.9), (11.4, 208.7), (11.4, 208.7)])
+    driver._get_current_altaz = lambda: next(readings)
+    for _ in range(2):
+        driver.get_current_altaz()
+        assert driver.dsh_model.pointing_state == PointingState.SLEW
+    driver.get_current_altaz()
+    assert driver.dsh_model.pointing_state == PointingState.READY
+    assert driver.dsh_model.tgt_acq_dt is not None
 
 
 def test_slew_records_acquisition_when_dish_is_already_on_target():

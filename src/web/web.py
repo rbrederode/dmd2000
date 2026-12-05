@@ -76,6 +76,8 @@ class WebServer(App):
         self.register_interface(protocol.TM, self.tm_api, self.tm_endpoint, InterfaceType.APP_APP)
         if http_app is not None:
             http_app.extensions['web_application'] = self
+            http_app.config['OST_DATABASE'] = args.ost_database
+            http_app.config['OST_ENVIRONMENT'] = args.ost_environment
 
     def add_args(self, parser):
         super().add_args(parser)
@@ -93,6 +95,10 @@ class WebServer(App):
         parser.add_argument('--ui_state_dir', default=os.getenv('DMD_UI_STATE_DIR'), help='Shared SQLite users, session keys and UI state directory')
         parser.add_argument('--ui_data_root', action='append', help='Permitted OPT observation root; repeat for multiple roots')
         parser.add_argument('--ui_cache_dir', help='OPT results directory; defaults to a temporary session directory')
+        parser.add_argument('--ost_database', default=os.getenv('DMD_OST_DB'),
+                            help='OST SQLite database path; independent of configuration profiles')
+        parser.add_argument('--ost_environment', default=os.getenv('DMD_OST_ENV', 'observatory-live'),
+                            help='OST booking namespace; use a separate name for testing')
         parser.add_argument('--request_timeout', type=float, default=os.getenv('WEB_REQUEST_TIMEOUT'),
                             help='TM response timeout in seconds; defaults to app.msg_timeout_ms from the profile')
         parser.add_argument('--profile_dir', default=os.getenv('WEB_PROFILE_DIR'))

@@ -359,6 +359,10 @@ def _resource_directory():
     return selection.directory
 
 
+from web.ost_api import register_ost
+register_ost(app, validate_request, _resource_directory)
+
+
 @app.route('/api/dishes', methods=['GET', 'POST'])
 @app.route('/api/dishes/<dish_id>', methods=['GET', 'PATCH', 'DELETE'])
 def dishes(dish_id=None):

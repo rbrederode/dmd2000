@@ -12,7 +12,7 @@ test('receiver settings and compatible coordinates are required', () => {
   validateTarget(reverse); assert.equal(reverse.offset + 60 * reverse.rate, -6);
 });
 
-function harness({failure, readOnly = false, draft, imported} = {}) {
+function harness({failure, readOnly = false, draft, imported, tmConnected = true} = {}) {
   const fields = new Map(), elements = new Map(), calls = [], storage = new Map();
   if (draft) storage.set('dmd.observation-design.v1',JSON.stringify(draft));
   class Element {
@@ -45,7 +45,7 @@ function harness({failure, readOnly = false, draft, imported} = {}) {
   const win = {DmdSession:{can_edit:!readOnly}, localStorage:{getItem:k => storage.get(k),setItem:(k,v) => storage.set(k,v)}};
   async function api(path, body) {
     calls.push({path,body:body && structuredClone(body)});
-    if (path.split('?')[0] === 'options') return {payload:{dishes:[{dsh_id:'dish003',dig_id:'dig003',diameter:3,latitude:53,longitude:-2,driver_type:'MD01'}],
+    if (path.split('?')[0] === 'options') return {payload:{tm_connected:tmConnected, dishes:[{dsh_id:'dish003',dig_id:'dig003',diameter:3,latitude:53,longitude:-2,driver_type:'MD01'}],
       feeds:['H3T_1420','LOAD'],bodies:['Sun','Moon'],catalogue:{targets:[{id:'M1',name:'Crab',ra:83.6,dec:22}]}}};
     if (path.startsWith('altitude?')) return {payload:{name:'Crab',dsh_id:'dish003',latitude:53,longitude:-2,
       times:['2026-11-30T14:00:00Z','2026-12-01T02:00:00Z','2026-12-01T14:00:00Z'],
@@ -86,6 +86,27 @@ test('target lifecycle, drafts, MHz conversion and actual submission result', as
   assert.match(h.$('message').textContent,/Telescope Manager accepted ODT-test/);
   assert.equal(h.$('submit').disabled,true);
   assert.equal(h.calls.at(-1).body.targets.length,2);
+});
+
+test('TM offline permits target editing, drafts, altitude and JSON export but blocks injection',async()=>{
+  const h=harness({tmConnected:false});await h.ready();
+  assert.equal(h.$('open').disabled,false);
+  assert.equal(h.$('new-observation').disabled,false);
+  assert.equal(h.$('target-fields').disabled,false);
+  assert.match(h.$('availability').textContent,/TM is unavailable.*design, preview and download JSON/);
+  h.$('title').value='Offline plan';h.$('dish').value='dish003';
+  await h.$('target-form').emit('submit');
+  assert.match(h.$('targets').innerHTML,/M1/);
+  await h.$('save').emit('click');
+  assert.equal(JSON.parse([...h.storage.values()][0]).title,'Offline plan');
+  await h.selectTarget(0);await h.ready();
+  assert.ok(h.calls.some(c=>c.path.startsWith('altitude?')));
+  await h.$('preview').emit('click');
+  assert.equal(h.$('json').hidden,false);assert.equal(h.$('download').disabled,false);
+  assert.equal(h.$('submit').disabled,true);
+  await h.$('submit').emit('click');
+  assert.equal(h.calls.some(c=>c.path==='submit'),false);
+  assert.match(h.$('message').textContent,/TM is unavailable/);
 });
 
 test('sample rate uses MHz, rejects 6000, and preserves old drafts for correction', async () => {
@@ -186,7 +207,7 @@ test('refreshing dish assignments keeps selection and clears obsolete validation
   await h.$('json-close').emit('click');
   await h.$('refresh').emit('click');
   assert.equal(h.calls.at(-1).path,'options?refresh=1');
-  assert.equal(h.$('dish').value,'dish003');assert.match(h.$('message').textContent,/refreshed from Telescope Manager/);
+  assert.equal(h.$('dish').value,'dish003');assert.match(h.$('message').textContent,/refreshed from saved configuration/);
   assert.match(h.$('targets').innerHTML,/1\. M1/);
   h.$('message').textContent='Previous assignment error';await h.$('dish').emit('input');
   assert.equal(h.$('message').textContent,'');

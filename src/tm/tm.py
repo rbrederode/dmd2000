@@ -36,6 +36,7 @@ from sdk.models.fil import FilterBank
 from sdk.models.obs import ACTIVE_OBSERVATION_STATES, ObsModel, ObsTransition, ObsState
 from sdk.models.oda import ODAModel, ObsList, ScanStore
 from sdk.models.health import HealthState
+from sdk.models.launch import load_scan_store_dir
 from sdk.models.scan import ScanModel, ScanState
 from sdk.models.sdp import ScienceDataProcessorModel
 from sdk.models.target import TargetModel, TargetConfig
@@ -45,6 +46,7 @@ from sdk.models.ui import UIDriver, UIDriverType, UIDriverList
 from sdk.models.ws import WeatherStationModel, WeatherSummary
 from sdk.models.web import WebServerModel
 from obs.oet import ObservationExecutionTool
+from obs.schedule import ScheduleRepository, ScheduleSynchronizer, POLL_TIMER, DEADLINE_PREFIX
 from sdk.util import log, util
 from sdk.util.timer import Timer, TimerManager
 from sdk.util.xbase import XBase, XStreamUnableToExtract, XUnknownEntity, XAPIValidationFailed, XSoftwareFailure
@@ -87,6 +89,9 @@ class TelescopeManager(App):
 
         # Observation Execution Tool is an internal component of the TM used to manage observation workflows
         self.oet = ObservationExecutionTool(telmodel=self.telmodel, tm=self)
+        args = self.get_args()
+        self.schedule = (None if args.no_ost else ScheduleSynchronizer(
+            self, ScheduleRepository(args.ost_database, args.ost_environment), args.ost_guard_seconds))
 
         # Dish Manager interface
         self.dm_system = "dm"
@@ -139,6 +144,13 @@ class TelescopeManager(App):
         """ Specifies the digitiser's command line arguments.
         """
         super().add_args(arg_parser)
+        arg_parser.add_argument('--ost_database', default=os.getenv('DMD_OST_DB'),
+                                help='Existing OST SQLite database; uses the same default as WEB')
+        arg_parser.add_argument('--ost_environment', default=os.getenv('DMD_OST_ENV', 'observatory-live'))
+        arg_parser.add_argument('--ost_guard_seconds', type=_positive_int, default=5,
+                                help='Stop ahead of reservation end/resource handover (default: 5 seconds)')
+        arg_parser.add_argument('--no_ost', action='store_true',
+                                help='Explicitly disable database scheduling and admission checks')
 
         arg_parser.add_argument("--web_host", type=str, required=False, help="Web Server host for TM to connect to", default="localhost")
         arg_parser.add_argument("--web_port", type=int, required=False, help="Web Server TCP port for TM to connect to", default=50004)
@@ -193,6 +205,10 @@ class TelescopeManager(App):
 
         # Config files located in ./config/<profile>/<model>.json
         input_dir = f"./config/{self.get_args().profile}"
+        try:
+            self.telmodel.scan_store_dir = load_scan_store_dir(profile_dir=input_dir)
+        except (OSError, ValueError, XAPIValidationFailed) as error:
+            logger.warning('Could not load profile archive directory: %s', error)
         filename = "UIDriverList.json"
         try:
             definitions = UIDriverList.load_from_disk(input_dir=input_dir, filename=filename)
@@ -218,7 +234,8 @@ class TelescopeManager(App):
             message = f"Telescope Manager could not load Digitiser configuration from directory {input_dir} file {filename}"
             logger.warning(self.set_last_err(message))
 
-        return action
+        scheduler = getattr(self, 'schedule', None)
+        return scheduler.reconcile(action) if scheduler is not None else action
 
     def _get_ui_driver_lock(self):
         if not hasattr(self, '_ui_driver_lock'):
@@ -477,42 +494,33 @@ class TelescopeManager(App):
             action = self.update_dsh_configuration(event.old_config, event.new_config, action)
 
         elif event.category.upper() == "ODT": # Observation Design Tool Config Event
-            # Observation Design Tool (ODT) is the source of truth for new (ObsState = EMPTY) observations
-            # Observation Data Archive (ODA) is the source of truth for in progress (ObsState != EMPTY) observations
-
-            # Extract a list of ObsState = EMPTY observations from the incoming ODT configuration event (JSON)
+            # Explicit merge: an incoming list never deletes unrelated work.
             odt = ObsList.from_dict(event.new_config)
-            odt_empty_obs = [obs for obs in odt.obs_list if obs.obs_state == ObsState.EMPTY]
-            
-            # Create dictionary of EMPTY ODT observation ids for quick lookup
-            odt_empty_obs_dict = {obs.obs_id: obs for obs in odt_empty_obs}
-            odt_empty_obs_ids = set(odt_empty_obs_dict.keys())
-
-            logger.info(f"Received {len(odt.obs_list)} ODT observations, with {len(odt_empty_obs)} in ObsState.EMPTY")
-            
-            # Iterate through existing ODA observations and update/remove EMPTY observations as needed
-            for i, existing_obs in enumerate(self.telmodel.oda.obs_store.obs_list):
-
-                if existing_obs.obs_state == ObsState.EMPTY:
-                    
-                    if existing_obs.obs_id in odt_empty_obs_dict:
-                        # Update existing EMPTY observations in the ODA with new data from ODT
-                        logger.info(f"Updating existing EMPTY observation {existing_obs.obs_id} with new data from ODT")
-                        self.telmodel.oda.obs_store.obs_list[i] = odt_empty_obs_dict[existing_obs.obs_id]
-                    else: 
-                        # Remove EMPTY observations from ODA that are no longer in ODT
-                        logger.info(f"Removing existing EMPTY observation {existing_obs.obs_id} as it is no longer present in ODT")
-                        obs = self.telmodel.oda.obs_store.obs_list.pop(i)
-                                                   
-            # Add new EMPTY observations from ODT to ODA
-            for odt_obs in odt_empty_obs:
-                if not any(existing_obs.obs_id == odt_obs.obs_id for existing_obs in self.telmodel.oda.obs_store.obs_list):
-                    logger.info(f"Adding new observation {odt_obs.obs_id} from ODT to ODA")
-
-                    self.telmodel.oda.obs_store.obs_list.append(odt_obs)
-
-            # Start timer to initiate the next scheduled observation if applicable
-            self.oet.start_next_obs_timer(action)
+            scheduler = getattr(self, 'schedule', None)
+            with scheduler.lock if scheduler is not None else self._get_ui_driver_lock():
+                incoming = odt.obs_list
+                ids = [obs.obs_id for obs in incoming]
+                if any(not identifier for identifier in ids) or len(set(ids)) != len(ids):
+                    raise ValueError('Injected observations require unique, nonempty obs_id values')
+                for obs in incoming:
+                    if obs.obs_state != ObsState.EMPTY:
+                        raise ValueError('Only new EMPTY observations can be submitted')
+                    existing = self.telmodel.oda.obs_store.get_obs_by_id(obs.obs_id)
+                    if scheduler is not None and obs.obs_id in scheduler.managed:
+                        raise ValueError('Edit scheduled observations through OST')
+                    if scheduler is not None and obs.obs_id in scheduler.admitted:
+                        raise ValueError('An admitted observation cannot be replaced')
+                    if existing and existing.obs_state != ObsState.EMPTY:
+                        raise ValueError('An executing or historical observation cannot be replaced')
+                for obs in incoming:
+                    existing = self.telmodel.oda.obs_store.get_obs_by_id(obs.obs_id)
+                    if existing:
+                        self.oet._deleted_observations[id(existing)] = existing
+                        self.telmodel.oda.obs_store.obs_list.remove(existing)
+                    # Reservation provenance is supplied by OST, not by manual injection.
+                    obs.booking_id, obs.booking_title = None, ''
+                    self.telmodel.oda.obs_store.obs_list.append(obs)
+                self.oet.start_next_obs_timer(action)
 
         elif event.category.upper() == "OET": # Observation Execution Tool Event
             _type = event.new_config.get("_type", None) if event.new_config is not None else None
@@ -1400,6 +1408,18 @@ class TelescopeManager(App):
 
         action = Action()
 
+        scheduler = getattr(self, 'schedule', None)
+        if event.name == POLL_TIMER:
+            if scheduler is not None and not getattr(event, 'timer_cancelled', False):
+                return scheduler.reconcile(action)
+            return action
+        if event.name.startswith(DEADLINE_PREFIX):
+            if scheduler is not None and not getattr(event, 'timer_cancelled', False):
+                obs = event.user_ref
+                if obs is not None and scheduler.clock() >= scheduler.admitted.get(obs.obs_id, datetime.max.replace(tzinfo=timezone.utc)):
+                    return scheduler.deadline(obs, action)
+            return action
+
         # Handle an initial request msg timer retry e.g. dig001_req_timer_retry:<timestamp> or sdp001_req_timer_retry:<timestamp>
         if "req_timer_retry" in event.name:
             
@@ -1454,23 +1474,8 @@ class TelescopeManager(App):
         elif event.name.startswith("obs_start_timer"):
             logger.info(f"Telescope Manager observation timer event: {event}")
 
-            now = datetime.now(timezone.utc)
-
-            # Transition observations that are scheduled for the current scheduling block from ObsState = EMPTY to ObsState = IDLE
-            # It is possible that multiple observations are scheduled for the current scheduling block and that some cannot be resourced
-            # Example: A dish has become UNAVAILABLE, so only some observations can be resourced
-            for obs in self.telmodel.oda.obs_store.obs_list:
-                if (
-                    obs.obs_state == ObsState.EMPTY
-                    and obs.scheduling_block_start is not None
-                    and obs.scheduling_block_start <= now
-                    and (obs.scheduling_block_end is None or obs.scheduling_block_end > now)
-                ):
-                    action.set_obs_transition(obs=obs, transition=ObsTransition.START)
-                    logger.info(f"Telescope Manager starting observation {obs.obs_id} scheduled to start at {obs.scheduling_block_start}")
-
-            # Start timer to initiate the next scheduled observation if applicable
-            self.oet.start_next_obs_timer(action)
+            if not getattr(event, 'timer_cancelled', False):
+                self.oet.start_next_obs_timer(action)
 
         # Handle observation configuring timeout timer event
         elif event.name.startswith("obs_configuring_timer"):

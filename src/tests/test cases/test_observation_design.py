@@ -7,7 +7,7 @@ import pytest
 import requests
 
 from sdk.models.oda import ObsList
-from ui import observation_design as designer
+from ui import obs_design as designer
 from ui.opt_service import create_app
 
 DISH = dict(dsh_id='dish003', dig_id='dig003', diameter=3, fd_ratio=2,
@@ -147,6 +147,8 @@ def console(tmp_path, monkeypatch):
     def forward(method,url,**kwargs):
         calls.append((method,url,kwargs))
         data = {'status':'success', 'payload':{'telescope_model':{'dsh_mgr':{'dish_store':{'dish_list':[DISH]}}, 'dig_store':{'dig_list':[]}}}}
+        if url.endswith('/api/dishes'):
+            data = {'status':'success', 'payload':{'profile':'test', 'dishes':[DISH]}}
         if method == 'POST': data = {'status':'success', 'message':'Observation accepted', 'request_id':'test-id'}
         return SimpleNamespace(status_code=200, json=lambda: data)
     monkeypatch.setattr(designer.requests, 'request', forward)
@@ -182,11 +184,11 @@ def test_selected_dish_is_checked_against_fresh_tm_snapshot_before_rejection(con
                 'telescope_model':{'dsh_mgr':{'dish_store':{'dish_list':stale_dishes}}}}})
         return result
     monkeypatch.setattr(designer.requests,'request',stale)
-    response = client.post('/api/design/preview',json=design())
+    response = client.post('/api/design/submit',json=design())
     assert response.status_code == 200
-    assert response.json['payload']['obs_list'][0]['dsh_id'] == 'dish003'
-    assert len(calls) == 2 and all(call[0] == 'GET' for call in calls)
-    assert calls[-1][2]['params'] == {'refresh':'1'}
+    assert calls[-1][2]['json']['message']['obs_list'][0]['dsh_id'] == 'dish003'
+    assert [call[0] for call in calls] == ['GET','GET','POST']
+    assert calls[-2][2]['params'] == {'refresh':'1'}
 
 
 def test_refresh_dishes_requests_current_tm_model(console):
@@ -195,6 +197,35 @@ def test_refresh_dishes_requests_current_tm_model(console):
     assert result.status_code == 200
     assert result.headers['Cache-Control'] == 'no-store'
     assert calls[-1][2]['params'] == {'refresh':'1'}
+
+
+@pytest.mark.parametrize('tm_payload', [None, {'tm_connected':False}, {'tm_connected':True,'stale':True}])
+def test_design_preview_import_and_altitude_work_without_tm_but_submit_is_rejected(console, monkeypatch, tm_payload):
+    client, calls = console
+    original = designer.requests.request
+    def unavailable(method, url, **kwargs):
+        if url.endswith('/api/telescope/model'):
+            calls.append((method,url,kwargs))
+            if tm_payload is None:
+                return SimpleNamespace(status_code=503,json=lambda:{'status':'error','message':'TM not connected'})
+            return SimpleNamespace(status_code=200,json=lambda:{'status':'success','payload':{
+                **tm_payload,'telescope_model':{'dsh_mgr':{'dish_store':{'dish_list':[DISH]}}}}})
+        return original(method,url,**kwargs)
+    monkeypatch.setattr(designer.requests,'request',unavailable)
+    options = client.get('/api/design/options')
+    assert options.status_code == 200 and options.json['payload']['tm_connected'] is False
+    assert options.json['payload']['dishes'] == [DISH]
+    calls.clear()
+    preview = client.post('/api/design/preview',json=design())
+    assert preview.status_code == 200
+    loaded = client.post('/api/design/import',json={'definition':preview.json['payload']})
+    assert loaded.status_code == 200 and loaded.json['payload']['observations'][0]['dsh_id'] == 'dish003'
+    altitude = client.get('/api/design/altitude',query_string={'dsh_id':'dish003','source':'solar','body':'Sun'})
+    assert altitude.status_code == 200 and len(altitude.json['payload']['times']) == 289
+    assert all(call[1].endswith('/api/dishes') for call in calls)
+    rejected = client.post('/api/design/submit',json=design())
+    assert rejected.status_code == 503 and rejected.json['code'] == 'not_connected'
+    assert not any(call[0] == 'POST' for call in calls)
 
 
 def test_missing_selection_missing_dish_and_missing_assignment_are_distinct():

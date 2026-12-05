@@ -37,9 +37,9 @@
 
         <nav class="zk-tabs" aria-label="Primary">
           <button type="button" class="is-active" data-tab="status"><svg class="ico"><use href="#i-activity" /></svg>Status</button>
-          <button type="button" data-tab="schedule"><svg class="ico"><use href="#i-calendar" /></svg>Schedule</button>
           <button type="button" data-tab="design"><svg class="ico"><use href="#i-target" /></svg>Design</button>
-          <button type="button" data-tab="targets"><svg class="ico"><use href="#i-crosshair" /></svg>Targets</button>
+          <button type="button" data-tab="schedule"><svg class="ico"><use href="#i-calendar" /></svg>Schedule</button>
+          <button type="button" data-tab="executions"><svg class="ico"><use href="#i-crosshair" /></svg>Executions</button>
           <button type="button" data-tab="results"><svg class="ico"><use href="#i-archive" /></svg>Results</button>
           <button type="button" data-tab="admin"><svg class="ico"><use href="#i-sliders" /></svg>Config</button>
           <button type="button" data-tab="access"><svg class="ico"><use href="#i-shield" /></svg>Access</button>
@@ -199,10 +199,51 @@
 
         </section>
 
-        <section class="view" data-view="schedule">
+        <section class="view" data-view="schedule" id="ost-workspace">
+          <div class="zk-page-head">
+            <div class="zk-title"><h1>Observation schedule</h1><span class="zk-subtitle">Reserve telescope time up to six months ahead. All calendar times are UTC.</span></div>
+            <div class="zk-actions"><span id="ost-environment" class="zk-chip">OST</span><button type="button" class="zk-btn" id="ost-refresh">Refresh</button><button type="button" class="zk-btn is-primary" id="ost-new" disabled>New booking</button></div>
+          </div>
+          <p class="ost-notice">TM reads the next 48 hours of this schedule at startup, on RESYNC and every minute. TM must use this database and environment to execute these observations.</p>
+          <p id="ost-message" role="status" aria-live="polite">Open Schedule to load the calendar.</p>
+          <section class="zk-card panel">
+            <div class="ost-toolbar">
+              <label class="zk-field">Dish<select class="zk-input" id="ost-dish" aria-label="Calendar dish"></select></label>
+              <button type="button" class="zk-btn" id="ost-prev" aria-label="Previous week">Previous week</button>
+              <button type="button" class="zk-btn" id="ost-today">Today</button>
+              <button type="button" class="zk-btn" id="ost-next" aria-label="Next week">Next week</button>
+              <label class="zk-field">Week starting (UTC)<input class="zk-input" type="date" id="ost-date"></label>
+            </div>
+            <p class="zk-muted" id="ost-horizon"></p>
+            <div class="ost-legend"><span>Available: select an hour to book</span><span class="ost-booked-key">Booked</span><span class="ost-maintenance-key">Maintenance</span><span class="ost-shared-key">Shared Resource</span></div>
+            <div class="ost-calendar-scroll" tabindex="0" role="region" aria-label="Weekly observation booking calendar"><table class="ost-calendar" id="ost-calendar"><caption class="zk-muted">Choose a dish to load availability.</caption></table></div>
+          </section>
+          <section class="zk-card panel ost-agenda"><div class="panel-head"><h2>Reservations this week</h2><label><input type="checkbox" id="ost-show-cancelled"> Show cancelled</label></div>
+            <div class="schedule-scroll"><table class="zk-tbl"><thead><tr><th>Title</th><th>Dish</th><th>Start (UTC)</th><th>End (UTC)</th><th>Owner</th><th>Definition</th><th>Status</th><th>Details</th></tr></thead><tbody id="ost-reservations"><tr><td colspan="8">No calendar loaded.</td></tr></tbody></table></div>
+          </section>
+          <dialog id="ost-dialog" class="ost-dialog" aria-labelledby="ost-dialog-title">
+            <div class="ost-dialog-head"><h2 id="ost-dialog-title">New booking</h2><button type="button" class="zk-btn" id="ost-close">Close</button></div>
+            <p id="ost-form-message" role="status" aria-live="polite"></p>
+            <form id="ost-form">
+              <fieldset id="ost-fields">
+                <label class="zk-field">Title<input class="zk-input" name="title" required maxlength="255"></label>
+                <div class="ost-form-grid"><label class="zk-field">Dish<select class="zk-input" name="dsh_id" required></select></label><label class="zk-field">Reservation type<select class="zk-input" name="type"><option value="BOOKING">Observation</option><option value="MAINTENANCE">Maintenance</option></select></label></div>
+                <div class="ost-form-grid"><label class="zk-field">Start (UTC)<input class="zk-input" name="start" type="datetime-local" step="3600" required></label><label class="zk-field">End (UTC)<input class="zk-input" name="end" type="datetime-local" step="3600" required></label></div>
+                <p class="zk-muted">Reserve consecutive whole hours. Select a longer interval for observations that need more than one block.</p>
+                <label class="zk-field">Observation definition (optional)<input class="zk-input" id="ost-file" type="file" accept=".json,application/json"></label>
+                <p id="ost-definition" class="zk-muted">No definition assigned. You can attach one later.</p><button type="button" class="zk-btn" id="ost-remove-definition">Remove definition</button>
+              </fieldset>
+              <p id="ost-booking-meta" class="zk-muted"></p>
+              <div class="zk-actions ost-dialog-actions"><button type="button" class="zk-btn" id="ost-download" hidden>Download definition</button><button type="submit" class="zk-btn is-primary" id="ost-save">Save</button><button type="button" class="zk-btn" id="ost-cancel" hidden>Cancel</button></div>
+            </form>
+            <details id="ost-history" hidden><summary>Booking history</summary><ul id="ost-history-list"></ul></details>
+          </dialog>
+        </section>
+
+        <section class="view" data-view="executions">
           <div class="zk-page-head">
             <div class="zk-title">
-              <h1>Observation Schedule</h1>
+              <h1>Observation executions</h1>
               <span class="zk-subtitle">Queued observations and current executions.</span>
             </div>
             <div class="zk-actions">
@@ -215,12 +256,13 @@
             <div class="panel-head"><h2 id="schedule-heading">Queued and running observations <span id="schedule-count" class="schedule-count">—</span></h2></div>
             <p class="zk-muted schedule-hint">Running observations appear first, followed by the queue in start-time order. Select an observation to expand its scans.</p>
             <p id="schedule-freshness" class="zk-muted" role="status" aria-live="polite">Waiting for a TM snapshot.</p>
+            <p id="schedule-sync" class="zk-muted" role="status" aria-live="polite"></p>
             <p id="schedule-action-result" class="schedule-download-result" role="status" aria-live="polite" hidden></p>
             <p id="schedule-download-result" class="schedule-download-result" role="status" aria-live="polite" hidden></p>
             <div id="schedule-scroll" class="schedule-scroll" tabindex="0" role="region" aria-label="Queued and running observations">
               <table class="zk-tbl schedule-table">
-                <thead><tr><th>ID</th><th>Title</th><th>Dish ID</th><th>Status</th><th>Start (UTC)</th><th>End (UTC)</th><th>Observing duration<br><small>HH:MM:SS</small></th><th>Created (UTC)</th><th>Created by contact</th></tr></thead>
-                <tbody id="schedule-observations"><tr><td colspan="9" class="zk-muted">Waiting for the observation queue from TM.</td></tr></tbody>
+                <thead><tr><th>ID</th><th>Title</th><th>Dish ID</th><th>Status</th><th>Start (UTC)</th><th>End (UTC)</th><th>Observing duration<br><small>HH:MM:SS</small></th><th>Created (UTC)</th><th>Created by contact</th><th>Schedule</th></tr></thead>
+                <tbody id="schedule-observations"><tr><td colspan="10" class="zk-muted">Waiting for the observation queue from TM.</td></tr></tbody>
               </table>
             </div>
           </section>
@@ -276,14 +318,15 @@
               </section>
             </div>
             <aside class="zk-card panel design-summary">
-              <span class="zk-chip is-navy">NOW</span><h2>Ready to inject</h2>
+              <span class="zk-chip is-navy">NOW</span><h2>Observation definition</h2>
+              <p id="design-availability" role="status" aria-live="polite">Loading saved dish configuration…</p>
               <p>The scheduling window starts when you submit. Telescope Manager controls acquisition and execution.</p>
               <dl id="design-summary"></dl>
               <p class="design-help">The window includes 5 minutes per scan position for setup and slewing. This is an allowance, not an arrival prediction. TM applies its normal scheduling checks.</p>
               <button class="zk-btn" id="design-preview">Preview JSON</button>
               <button class="zk-btn is-primary" id="design-submit">Submit observation</button>
               <p class="design-help">Submitting injects this observation into the live queue.</p>
-              <a href="#schedule" class="zk-btn" data-jump="schedule">View schedule</a>
+              <a href="#executions" class="zk-btn" data-jump="executions">View executions</a>
               <p class="design-help">Messier coordinates: <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">OpenNGC</a>, CC BY-SA 4.0. SIMBAD search is planned; manual ICRS and Galactic entry are available.</p>
             </aside>
           </div>
@@ -461,7 +504,7 @@
                   <label class="zk-field">Height [m]<input class="zk-input" name="height" type="number" step="any" placeholder="Not configured" /></label>
                 </div>
               </fieldset>
-              <p class="zk-muted">After saving, select TM above and click RESYNC to apply the changes. The LST clock updates when the new TM snapshot arrives.</p>
+              <p class="zk-muted">Saving updates the LST clock immediately. Select TM above and click RESYNC to apply the saved configuration to TM.</p>
               <div class="zk-actions"><span id="telescope-dirty" class="zk-muted" hidden>Unsaved changes</span><button id="telescope-cancel" class="zk-btn" type="button" disabled>Cancel</button><button id="telescope-save" class="zk-btn is-primary" type="submit" disabled>Save Telescope configuration</button></div>
             </form>
           </section>
@@ -657,6 +700,7 @@
     <script src="sidereal.js"></script>
     <script src="status.js"></script>
     <script src="schedule.js"></script>
+    <script src="ost.js"></script>
     <script src="dishes.js"></script>
     <script src="opt.js"></script>
     <script src="telescope.js"></script>

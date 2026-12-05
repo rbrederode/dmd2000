@@ -1050,8 +1050,8 @@ and persist the four attributes plus the standard model type marker. No subsyste
 written. The authenticated frontend bridge exposes these as
 `GET/PUT /api/web/telescope/config`, retaining the ETag. Viewers can read;
 operator/admin access and CSRF are required to save. Saving does not mutate the
-live TM model or LST: select TM and RESYNC to load the file, then the new snapshot
-updates the browser clock. Refresh reloads the editor from disk; Cancel discards
+live TM model: select TM and RESYNC to load the file. The header LST updates
+immediately from the saved configuration without TM running. Refresh reloads the editor from disk; Cancel discards
 its draft. Unsaved Telescope edits participate in the shared profile/editor
 navigation and RESYNC guards.
 
@@ -1072,15 +1072,20 @@ removed model file. Both `UIDriverList` and `TelescopeConfig` use inherited
 `BaseModel.from_dict` and `BaseModel.load_from_disk` methods.
 
 The frontend header's `LST HH:MM:SS` is local **mean** sidereal time at this
-observatory reference longitude. Existing Status/Schedule snapshots supply
-`config`; the clock itself makes no requests. It recalculates every second from
+observatory reference longitude. The clock reads `config/telescope.json` via
+`GET /api/web/telescope/config` without depending on TM or its snapshots. It loads
+the configuration at startup, refreshes it once per minute and on page visibility
+or restoration, and updates immediately when the Telescope editor saves or loads
+the location. It recalculates every second from
 the browser's current UTC clock, and immediately after tab visibility changes
 or a restored page. It uses the [USNO approximate GMST algorithm](https://aa.usno.navy.mil/faq/GAST)
 with UTC approximating UT1/TT, rather than a precision Earth-orientation service.
 Timezone, daylight-saving time, browser geolocation, the selected UI profile and
 dish locations do not change this reference clock. Hover for the name, longitude
 and approximation notice. Missing/invalid longitude shows `LST —`. Once a
-location has been received, the clock can continue through a TM disconnection.
+location has been received, the clock continues through TM disconnections and
+temporary WEB outages. If a configuration refresh fails, the tooltip identifies
+the retained location as the last loaded value.
 
 Timeouts and disconnects retain the last successful snapshot and mark it stale.
 A cache older than 35 seconds is also marked stale. A valid cached response,

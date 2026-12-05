@@ -23,6 +23,7 @@
     }
     function show(config) {
       state.original = {...config};
+      win.DmdSiderealClock?.setConfig(config);
       FIELDS.forEach(name => field(name).value = config[name] ?? '');
       state.baseline = snapshot(); state.loaded = true; form.hidden = false;
       update();
@@ -61,7 +62,7 @@
         if (!result.payload?.config || !result.etag) throw new Error('Save was not confirmed. Refresh to check Telescope configuration before retrying.');
         state.etag = result.etag; show(result.payload.config);
         admin.connected(true);
-        admin.message('Telescope configuration saved for all Config Profiles. Select TM and click RESYNC to apply the changes.');
+        admin.message('Telescope configuration saved for all Config Profiles. LST updated. Select TM and click RESYNC to apply the saved configuration to TM.');
       } catch (error) { admin.failure(error); }
       finally { busy(false); }
     }

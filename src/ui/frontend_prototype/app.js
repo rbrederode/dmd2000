@@ -21,6 +21,8 @@
     scrim.hidden = false;
   }
 
+  window.DmdNavigate = setActive;
+
   function closeDrawer() {
     drawer.hidden = true;
     scrim.hidden = true;

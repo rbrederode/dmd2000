@@ -346,7 +346,9 @@
       if (unavailable) return '<td><span class="zk-chip status-unknown">UNKNOWN</span></td>';
       const value = percentageValues(item)[metric];
       const formatted = percent(value);
-      const direction = formatted === '—' ? null : percentageTrends.get(item.key + ':' + metric)?.direction;
+      const direction = formatted === '—' ? null
+        : formatted === '0.00%' || formatted === '100.00%' ? 'unchanged'
+        : percentageTrends.get(item.key + ':' + metric)?.direction;
       const arrow = direction ? `<span class="status-percentage-trend is-${direction}" role="img" aria-label="${direction === 'unchanged' ? 'Unchanged' : 'Trending ' + direction}" title="${direction === 'unchanged' ? 'Unchanged' : 'Trending ' + direction}">${{ up: '↑', down: '↓', unchanged: '↔' }[direction]}</span>` : '';
       return `<td>${formatted}${arrow}</td>`;
     }
@@ -676,7 +678,6 @@
         const envelope = await response.json();
         if (!response.ok || envelope.status !== 'success' || !envelope.payload?.telescope_model) throw new Error(envelope.message || 'Telescope model unavailable');
         state.data = envelope.payload; state.apps = applications(state.data.telescope_model);
-        win.DmdSiderealClock?.setConfig(state.data.telescope_model.config);
         const stale = state.data.stale || state.data.tm_connected === false;
         state.data.stale = stale;
         updatePercentageTrends();

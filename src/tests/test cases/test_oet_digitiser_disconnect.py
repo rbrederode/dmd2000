@@ -199,7 +199,8 @@ def test_off_target_dish_stays_configuring_until_pointing_is_ready(
     assert ObsTransition.READY not in transitions
 
 
-def test_load_scan_can_become_ready_while_dish_is_slewing(monkeypatch):
+@pytest.mark.parametrize('pointing', [PointingType.NON_SIDEREAL_TRACK, PointingType.OFFSET_SCAN])
+def test_load_scan_can_become_ready_while_dish_is_slewing(monkeypatch, pointing):
     oet, observation = _configured_resource_fixture()
     dish = oet.telmodel.dsh_mgr.dish_store.dish_list[0]
     digitiser = oet.telmodel.dig_store.dig_list[0]
@@ -212,7 +213,8 @@ def test_load_scan_can_become_ready_while_dish_is_slewing(monkeypatch):
     digitiser.load_active = True
     sdp_digitiser.load_active = True
     target_config.feed_type = Feed.LOAD
-    target.pointing = PointingType.NON_SIDEREAL_TRACK
+    target.pointing = pointing
+    target.scan = SimpleNamespace(start=None, wait_for_start=False)
     monkeypatch.setattr(
         oet_module.Timer,
         "manager",
@@ -417,14 +419,17 @@ def test_assign_resources_snapshots_resolved_dish_location():
     assert ObsModel.from_dict(observation.to_dict()).height == dish.height
 
 
+@pytest.mark.parametrize('feed', [Feed.H3T_1420, Feed.LOAD])
 @pytest.mark.parametrize('pointing', [PointingType.OFFSET_SCAN, PointingType.FIVE_POINT_SCAN,
                                     PointingType.DRIFT_SCAN, PointingType.NON_SIDEREAL_TRACK])
-def test_only_offset_scans_get_common_future_epoch(monkeypatch, pointing):
+def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, feed):
     oet, observation = _configured_resource_fixture()
     observation.get_current_tgt_scan_set().scan_iterations = 1
     dig = oet.telmodel.dig_store.dig_list[0]
     dig.tm_connected = CommunicationStatus.ESTABLISHED
     target = observation.get_target_by_index(0)
+    observation.get_target_config_by_index(0).feed_type = feed
+    oet.telmodel.dsh_mgr.dish_store.dish_list[0].pointing_state = PointingState.SLEW if feed == Feed.LOAD else PointingState.READY
     target.pointing = pointing
     target.scan = SimpleNamespace(start=None, wait_for_start=True)
     sent_dish, sent_dig = [], []
@@ -440,7 +445,7 @@ def test_only_offset_scans_get_common_future_epoch(monkeypatch, pointing):
     before = datetime.now(timezone.utc)
     assert oet.start_obs_scanning(observation, Action())
     instruction = sent_dig[-1]['scanning']
-    if pointing == PointingType.OFFSET_SCAN:
+    if pointing == PointingType.OFFSET_SCAN and feed != Feed.LOAD:
         assert instruction['start_utc'] == sent_dish[-1]['scan_start']['start_utc']
         assert 1.9 < (target.scan.start-before).total_seconds() < 2.1
         # A second integration keeps the same epoch and does not re-arm DM.
@@ -451,3 +456,27 @@ def test_only_offset_scans_get_common_future_epoch(monkeypatch, pointing):
     else:
         assert not sent_dish
         assert 'start_utc' not in instruction
+        assert target.scan.start is None
+
+
+def test_offset_load_sampling_continues_during_dish_acquisition(monkeypatch):
+    oet, observation = _configured_resource_fixture()
+    dish = oet.telmodel.dsh_mgr.dish_store.dish_list[0]
+    dig = oet.telmodel.dig_store.dig_list[0]
+    sdp_dig = oet.telmodel.sdp.dig_store.dig_list[0]
+    observation.get_target_config_by_index(0).feed_type = Feed.LOAD
+    target = observation.get_target_by_index(0)
+    target.pointing = PointingType.OFFSET_SCAN
+    target.scan = SimpleNamespace(start=None, wait_for_start=True)
+    dish.pointing_state = PointingState.SLEW
+    dig.tm_connected = CommunicationStatus.ESTABLISHED
+    dig.load_active = sdp_dig.load_active = True
+    dig.scanning = dict(sdp_dig.scanning)
+    sent = []
+    oet.tm.update_dig_configuration = lambda old, new, action: sent.append(new) or action
+    monkeypatch.setattr(oet_module.Timer, 'manager', SimpleNamespace(get_timers_by_keyword=lambda _: []))
+
+    assert oet.configure_resources(observation, Action())
+    assert not sent
+    assert target.scan.wait_for_start
+    assert target.scan.start is None

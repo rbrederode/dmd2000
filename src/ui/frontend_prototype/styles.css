@@ -23,6 +23,7 @@
   --danger: #c2362d;
   --danger-bg: #fbe6e4;
   --teal: #1f8e9b;
+  --teal-50: rgba(31, 142, 155, 0.14);
   --gold: #e0a93a;
   --font-sans: "Noto Sans", Verdana, "Segoe UI", system-ui, sans-serif;
   --section-heading-size: 16px;
@@ -50,6 +51,7 @@
   --magenta-50: rgba(229, 13, 127, 0.16);
   --success-bg: rgba(46, 125, 50, 0.22);
   --warning-bg: rgba(184, 105, 11, 0.22);
+  --teal-50: rgba(31, 142, 155, 0.22);
   --danger-bg: rgba(194, 54, 45, 0.22);
 }
 
@@ -1127,13 +1129,23 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 .schedule-table > thead > tr > th:nth-child(9) { width:200px; }
 .schedule-observation > td { height:50px; box-sizing:border-box; white-space:nowrap; }
 .schedule-observation { cursor:pointer; }
-#schedule-scroll .schedule-table { min-width:1550px; }
-#schedule-scroll .schedule-table > thead > tr > th:nth-child(9) { width:320px; }
-.schedule-contact-content { display:flex; align-items:center; gap:calc(12px + 3ch); }
+#schedule-scroll .schedule-table { min-width:1440px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(1) { width:210px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(3) { width:75px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(4) { width:95px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(7) { width:115px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(9) { width:220px; padding-right:6px; }
+#schedule-scroll .schedule-table > thead > tr > th:nth-child(10) { width:80px; padding-left:6px; }
+#schedule-scroll .schedule-contact { padding-right:6px; }
+#schedule-scroll .schedule-booking-cell { padding-left:6px; padding-right:6px; }
+.schedule-contact-content { display:flex; align-items:center; gap:8px; }
 .schedule-contact-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .schedule-controls { flex-shrink:0; }
 .schedule-observation.is-expanded > td { background:var(--magenta-50); }
 .schedule-title,.schedule-contact,.schedule-scan-target { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.schedule-title-text, .schedule-definition-title { display:block; overflow:hidden; text-overflow:ellipsis; }
+.schedule-definition-title { color:var(--fg-3); font-size:.875rem; margin-top:4px; }
+.schedule-booking-icon { flex:0 0 auto; }
 .schedule-date { white-space:nowrap; font-variant-numeric:tabular-nums; font-size:12px; }
 .schedule-toggle { display:flex; align-items:center; gap:8px; width:100%; border:0; background:none; color:var(--fg-1); padding:0; text-align:left; font:inherit; font-weight:600; cursor:pointer; }
 .schedule-toggle > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1397,3 +1409,58 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 .status-percentage-trend.is-up { color:var(--success); }
 .status-percentage-trend.is-down { color:var(--danger); }
 .status-percentage-trend.is-unchanged { color:#000; }
+
+/* Observation Scheduling Tool */
+.ost-notice { padding:12px 16px; border-left:3px solid var(--teal); background:var(--bg-2); color:var(--fg-2); }
+#ost-workspace .panel { padding:18px; }
+.ost-toolbar, .ost-legend, .ost-dialog-head { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.ost-toolbar { align-items:flex-end; }
+.ost-toolbar .zk-field { min-width:170px; margin:0; }
+.ost-toolbar #ost-dish { max-width:330px; }
+.ost-legend { margin:16px 0; font-size:.875rem; color:var(--fg-2); }
+.ost-booked-key, .ost-maintenance-key, .ost-shared-key { padding:5px 10px; border-radius:4px; }
+.ost-booked-key { background:var(--magenta-50); }
+.ost-maintenance-key { background:var(--warning-bg); }
+.ost-shared-key { background:var(--teal-50); }
+.ost-calendar-scroll { max-height:620px; overflow:auto; border:1px solid var(--border); border-radius:6px; }
+.ost-calendar { width:100%; min-width:820px; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:.875rem; }
+.ost-caption { text-align:left; padding:12px; color:var(--fg-2); background:var(--bg); }
+.ost-caption-range { display:inline-block; margin-left:16px; }
+.ost-calendar thead th { position:sticky; top:0; z-index:2; background:var(--bg-2); padding:12px 6px; }
+.ost-calendar th:first-child { width:70px; }
+.ost-calendar tbody th { color:var(--fg-3); font-weight:400; font-variant-numeric:tabular-nums; background:var(--bg); }
+.ost-calendar td, .ost-calendar th { border-right:1px solid var(--border); border-bottom:1px solid var(--border); }
+.ost-calendar td { padding:2px; background:var(--bg); }
+.ost-slot { width:100%; min-height:42px; padding:7px 6px; border:1px solid transparent; border-radius:4px; text-align:left; color:var(--fg-2); background:var(--bg-1); cursor:pointer; font-size:.875rem; }
+.ost-slot span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ost-slot strong { display:block; font-size:.875rem; margin-bottom:3px; }
+.ost-slot + .ost-slot { margin-top:3px; }
+.ost-slot.is-available:hover { border-color:var(--teal); background:var(--bg-2); }
+.ost-slot.is-booked { background:var(--magenta-50); border-left:3px solid var(--magenta); color:var(--fg-1); }
+.ost-slot.is-maintenance { background:var(--warning-bg); border-left:3px solid var(--warning); }
+.ost-slot.is-shared { background:var(--teal-50); border-left:3px solid var(--teal); }
+.ost-slot:disabled { cursor:default; }
+.ost-slot.is-unavailable { color:var(--fg-muted); background:var(--bg-2); }
+.ost-slot:focus-visible { outline:3px solid var(--teal); outline-offset:-2px; }
+.ost-agenda { margin-top:20px; }
+.ost-agenda .panel-head { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.ost-agenda small { display:block; font-size:.875rem; color:var(--fg-3); margin-top:4px; }
+.ost-dialog { width:min(720px, calc(100vw - 32px)); max-height:90vh; overflow:auto; padding:24px; border:1px solid var(--border); border-radius:10px; background:var(--bg); color:var(--fg-1); box-shadow:var(--shadow-1); }
+.ost-dialog::backdrop { background:rgba(0,0,0,.5); }
+.ost-dialog-head { justify-content:space-between; }
+.ost-dialog h2 { margin:0; font-size:1.25rem; }
+.ost-dialog fieldset { border:0; margin:0; padding:0; min-width:0; }
+.ost-dialog .zk-field { display:flex; flex-direction:column; gap:6px; margin:14px 0; font-size:.875rem; }
+.ost-form-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px; }
+.ost-form-grid > .zk-field { min-width:0; }
+.ost-form-grid .zk-input { width:100%; min-width:0; }
+.ost-dialog-actions { justify-content:flex-end; flex-wrap:wrap; margin:20px 0; }
+#ost-message.is-error, #ost-form-message.is-error, #schedule-sync.is-error { color:var(--danger); }
+#ost-form-message:empty { display:none; }
+.ost-dialog details { border-top:1px solid var(--border); padding-top:14px; font-size:.875rem; }
+.ost-dialog li { margin:8px 0; }
+@media (max-width:640px) {
+  .ost-form-grid { grid-template-columns:1fr; gap:0; }
+  .ost-toolbar .zk-field { width:100%; }
+  .ost-dialog { padding:16px; }
+}

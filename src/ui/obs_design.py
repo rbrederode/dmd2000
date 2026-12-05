@@ -216,10 +216,10 @@ def build_observation(design, dishes, now=None):
         raise ValueError('Select a dish for the observation')
     dish = next((d for d in dishes if d['dsh_id'] == dish_id), None)
     if dish is None:
-        raise ValueError(f'Selected dish {dish_id} is absent from the latest Telescope Manager model. '
-                         'Refresh dishes and check the TM configuration.')
+        raise ValueError(f'Selected dish {dish_id} is absent from the supplied dish configuration. '
+                         'Refresh dishes and check the configuration profile.')
     if not dish.get('dig_id'):
-        raise ValueError(f'Dish {dish_id} has no digitiser assigned in the latest Telescope Manager model. '
+        raise ValueError(f'Dish {dish_id} has no digitiser assigned in the dish configuration. '
                          'Check its digitiser assignment and refresh dishes.')
     entries = design.get('targets')
     if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_TARGETS:
@@ -341,6 +341,19 @@ def build_observation(design, dishes, now=None):
 
 
 def register_observation_design(app, web_url, web_token):
+    def configured_dishes():
+        if not web_token:
+            raise RuntimeError('WEB authentication is not configured')
+        upstream = requests.request('GET', web_url + '/api/dishes',
+            headers={'X-Webhook-Token': web_token}, timeout=(3, 10), allow_redirects=False)
+        body = upstream.json()
+        if upstream.status_code != 200 or not isinstance(body, dict) or body.get('status') != 'success':
+            raise RuntimeError('Could not load saved dish configuration from WEB')
+        payload = body['payload']
+        if not isinstance(payload, dict) or not isinstance(payload.get('dishes'), list):
+            raise ValueError('Invalid saved dish configuration')
+        return payload
+
     def snapshot(refresh=False):
         if not web_token:
             raise RuntimeError('WEB authentication is not configured')
@@ -350,7 +363,12 @@ def register_observation_design(app, web_url, web_token):
         body = upstream.json()
         if upstream.status_code != 200 or not isinstance(body, dict) or body.get('status') != 'success':
             raise RuntimeError('Could not load the telescope model')
-        model = body['payload']['telescope_model']
+        payload = body['payload']
+        if not isinstance(payload, dict):
+            raise ValueError('Invalid telescope snapshot')
+        if payload.get('tm_connected') is False or payload.get('stale'):
+            raise RuntimeError('TM is unavailable or its snapshot is stale')
+        model = payload['telescope_model']
         if not isinstance(model, dict):
             raise ValueError('Invalid telescope model')
         return model
@@ -371,9 +389,16 @@ def register_observation_design(app, web_url, web_token):
     @app.get('/api/design/options')
     def design_options():
         try:
-            model = snapshot(refresh=request.args.get('refresh') == '1')
-            response = jsonify(status='success', payload={'dishes': dishes_from(model),
-                'digitisers': model.get('dig_store', {}).get('dig_list', []),
+            configuration = configured_dishes()
+            # Connection status controls injection only. Saved definitions and
+            # planning tools remain available without a live telescope model.
+            try:
+                snapshot(refresh=request.args.get('refresh') == '1')
+                tm_connected = True
+            except (requests.RequestException, RuntimeError, ValueError, KeyError, TypeError):
+                tm_connected = False
+            response = jsonify(status='success', payload={'dishes': configuration['dishes'],
+                'profile': configuration.get('profile'), 'tm_connected': tm_connected,
                 'catalogue': json.loads(CATALOGUE.read_text()), 'feeds': FEEDS, 'bodies': BODIES})
             response.headers['Cache-Control'] = 'no-store'
             return response
@@ -385,16 +410,22 @@ def register_observation_design(app, web_url, web_token):
         if operation not in ('preview', 'submit'):
             return jsonify(status='error', message='Unknown designer operation'), 404
         try:
-            model = snapshot()
-            selected = request.get_json().get('dsh_id')
-            # The browser may still have a valid selection from before a TM/DM
-            # restart. Ask TM directly before rejecting a cached assignment.
-            if selected and not any(d.get('dsh_id') == selected and d.get('dig_id') for d in dishes_from(model)):
-                model = snapshot(refresh=True)
+            if operation == 'preview':
+                dishes = configured_dishes()['dishes']
+            else:
+                model = snapshot()
+                selected = request.get_json().get('dsh_id')
+                # Injection checks the actual live configuration, including a
+                # fresh snapshot before rejecting a cached dish assignment.
+                if selected and not any(d.get('dsh_id') == selected and d.get('dig_id') for d in dishes_from(model)):
+                    model = snapshot(refresh=True)
+                dishes = dishes_from(model)
         except (requests.RequestException, RuntimeError, ValueError, KeyError, TypeError):
-            return jsonify(status='error', message='Telescope model unavailable; observation was not sent.'), 503
+            message = ('Saved dish configuration unavailable; could not preview the observation.' if operation == 'preview'
+                       else 'TM unavailable; observation was not sent. You can continue designing and download its JSON.')
+            return jsonify(status='error', code='configuration_unavailable' if operation == 'preview' else 'not_connected', message=message), 503
         try:
-            observation = build_observation(request.get_json(), dishes_from(model))
+            observation = build_observation(request.get_json(), dishes)
         except (ValueError, TypeError, KeyError, SchemaError, XAPIValidationFailed) as error:
             return jsonify(status='error', code='invalid_request', message=str(error)), 400
         if operation == 'preview':
@@ -416,11 +447,11 @@ def register_observation_design(app, web_url, web_token):
     @app.get('/api/design/altitude')
     def design_altitude():
         try:
-            model = snapshot()
+            dishes = configured_dishes()['dishes']
         except (requests.RequestException, RuntimeError, ValueError, KeyError, TypeError):
-            return jsonify(status='error', message='Telescope model unavailable; could not load dish location.'), 503
+            return jsonify(status='error', message='Saved dish configuration unavailable; could not load dish location.'), 503
         try:
-            dish = next((d for d in model.get('dsh_mgr', {}).get('dish_store', {}).get('dish_list', [])
+            dish = next((d for d in dishes
                          if d['dsh_id'] == request.args.get('dsh_id')), None)
             if dish is None:
                 raise ValueError('Select a configured dish to plot target altitude')

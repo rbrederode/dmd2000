@@ -14,7 +14,7 @@
   },
   "scheduling_block_end": {
     "_type": "relativetime",
-    "value": "00:02:10"
+    "value": "00:05:10"
   },
   "dsh_id": "dish003",
   "obs_id": "ODT-{{NOW}}-dish003-Solar1m",
@@ -73,7 +73,7 @@
         "_type": "OffsetScan",
         "offset": -6.0,
         "rate": 0.2,
-        "angle": 180.0
+        "angle": 90.0
       }
     },
     {
@@ -90,7 +90,7 @@
         "_type": "OffsetScan",
         "offset": 6.0,
         "rate": -0.2,
-        "angle": 180.0
+        "angle": 90.0
       }
     }
   ],

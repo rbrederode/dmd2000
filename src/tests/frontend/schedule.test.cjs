@@ -162,6 +162,7 @@ function harness({ history = true } = {}) {
   h.controller = init({ getElementById: get, body: { appendChild() {} }, createElement() {
     return { click() { h.downloaded.push({ filename: this.download, blob: h.blobs.get(this.href) }); }, remove() {} };
   } }, {
+    DmdOst: {revealBooking(id) {h.revealedBooking=id;}},
     URL: { createObjectURL(blob) { h.blobs.set('blob:test', blob); return 'blob:test'; }, revokeObjectURL(url) { h.blobs.delete(url); } },
     setTimeout(fn, delay) { return setTimeout(fn, delay === 1000 ? 0 : delay); }, clearTimeout,
     setInterval(fn) { h.poll = fn; return 1; }, clearInterval() { h.cleared = true; },
@@ -201,6 +202,29 @@ test('expansion survives polling and scroll position is retained as scan status 
   assert.match(h.get('observations').innerHTML, /1 of 2 complete/);
   assert.equal(h.get('scroll').scrollTop, 160); assert.equal(h.get('scroll').scrollLeft, 200);
   h.toggle('obs001'); assert.doesNotMatch(h.get('observations').innerHTML, /schedule-expanded/);
+});
+
+test('scheduled executions display the booking name, definition title and direct Schedule link',async()=>{
+  const h=harness();await new Promise(setImmediate);
+  const item=h.data.telescope_model.oda.obs_store.obs_list[0];
+  item.booking_id='a'.repeat(32);item.booking_title='fdfdf';
+  await h.controller.refresh();
+  const html=h.get('observations').innerHTML;
+  assert.match(html,/>fdfdf<\/span>/);
+  assert.match(html,/Definition: Galactic rotation/);
+  assert.match(html,/View in Schedule/);
+  assert.match(html,/class="zk-icon-btn schedule-booking-icon"/);
+  assert.match(html,/<use href="#i-calendar"/);
+  assert.doesNotMatch(html,/>View in Schedule<\/a>/);
+  let prevented=false;
+  await h.get('observations').listeners.click({preventDefault(){prevented=true;},target:{closest:selector=>
+    selector==='[data-schedule-booking]'?{dataset:{scheduleBooking:item.booking_id}}:null}});
+  assert.equal(prevented,true);assert.equal(h.revealedBooking,item.booking_id);
+  assert.equal(h.controller.state.expanded.size,0);
+  const legacy={...item,obs_id:'OST-'+'b'.repeat(32),booking_id:undefined,booking_title:undefined,obs_state:en('EMPTY'),target_scans:[]};
+  const legacyHtml=rows([legacy],new Set(),'live',new Map(),null,{controls:{}});
+  assert.match(legacyHtml,/data-schedule-booking="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"/);
+  assert.doesNotMatch(legacyHtml,/data-schedule-control="delete"/);
 });
 
 test('outages label retained rows as stale and finished rows disappear on the next snapshot', async () => {

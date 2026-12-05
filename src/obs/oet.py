@@ -117,6 +117,21 @@ class ObservationExecutionTool:
                 logger.debug('Ignoring queued transition for deleted observation %s', event.obs.obs_id)
                 return action
 
+            scheduler = getattr(self.tm, 'schedule', None)
+            if scheduler is not None:
+                if scheduler.complete(event.obs) and event.transition not in (ObsTransition.ABORT, ObsTransition.RELEASE_RESOURCES):
+                    return action
+                if event.transition == ObsTransition.START and event.obs.obs_state == ObsState.EMPTY:
+                    if not scheduler.admit(event.obs, action):
+                        return action
+                elif event.transition == ObsTransition.RESET:
+                    if not scheduler.admit(event.obs, action, restart=True):
+                        raise ValueError('Cannot restart observation: ' + (scheduler.status['last_error'] or 'resources are not ready'))
+                elif (event.obs.obs_id in scheduler.admitted
+                      and event.transition not in (ObsTransition.ABORT, ObsTransition.RELEASE_RESOURCES)
+                      and scheduler.clock() >= scheduler.admitted[event.obs.obs_id]):
+                    return scheduler.deadline(event.obs, action)
+
             # Handle observation event transitions
             if event.transition == ObsTransition.START:
 
@@ -132,6 +147,13 @@ class ObservationExecutionTool:
 
                 # Determine the required scans for each target in the observation
                 event.obs.determine_scans()
+                if scheduler is not None:
+                    try:
+                        scheduler.save_metadata(event.obs)
+                    except Exception as error:
+                        scheduler.fail(error)
+                        return action.set_obs_transition(obs=event.obs, transition=ObsTransition.ABORT,
+                            error_message='Cannot persist initial observation metadata; execution was not started.')
                 action.set_obs_transition(obs=event.obs, transition=ObsTransition.ASSIGN_RESOURCES)
 
             elif event.transition == ObsTransition.ASSIGN_RESOURCES:
@@ -163,6 +185,7 @@ class ObservationExecutionTool:
                     logger.warning(self.tm.set_last_err(message))
                     return action
 
+                was_aborted = event.obs.obs_state == ObsState.ABORTED
                 event.obs.obs_state = ObsState.IDLE
 
                 # Release resources for this observation
@@ -178,6 +201,8 @@ class ObservationExecutionTool:
                         if obs.obs_id != event.obs.obs_id and obs.dsh_id == event.obs.dsh_id:
                             action.set_obs_transition(obs=obs, transition=ObsTransition.ASSIGN_RESOURCES)
 
+                if was_aborted and scheduler is not None:
+                    event.obs.obs_state = ObsState.ABORTED
                 # Save current observation state to disk
                 event.obs.save_to_disk(self.telmodel.get_scan_store_dir())
                 event.obs.save_fits_to_disk(self.telmodel.get_scan_store_dir())
@@ -326,7 +351,8 @@ class ObservationExecutionTool:
                     timer_action=Action.Timer.TIMER_STOP))
 
                 # If resources were assigned and are either configuring, ready or scanning
-                if previous_state in [ObsState.CONFIGURING, ObsState.READY, ObsState.SCANNING]:
+                if (previous_state in [ObsState.CONFIGURING, ObsState.READY, ObsState.SCANNING]
+                        or scheduler is not None and event.obs.obs_id in scheduler.urgent_release):
                     # Stop scanning for this observation
                     try:
                         self.stop_obs_scanning(event.obs, action)
@@ -341,6 +367,9 @@ class ObservationExecutionTool:
 
                 end = event.obs.scheduling_block_end
                 time_ms_until_end = max(0, int((end - datetime.now(timezone.utc)).total_seconds() * 1000)) if end is not None else 0
+                if scheduler is not None and event.obs.obs_id in scheduler.urgent_release:
+                    time_ms_until_end = 0
+                    scheduler.urgent_release.discard(event.obs.obs_id)
                 action.set_timer_action(Action.Timer(
                     name=timer_name, 
                     timer_action=time_ms_until_end,
@@ -395,6 +424,11 @@ class ObservationExecutionTool:
                 message = f"Observation Execution Tool received unknown observation event transition: {event.transition}"
                 logger.warning(self.tm.set_last_err(message))
         
+            if scheduler is not None:
+                try:
+                    scheduler.after_event(event.obs, event.transition, action)
+                except Exception as error:
+                    scheduler.fail(error)
         return action
 
     def control_observation(self, obs_id, operation, action):
@@ -402,6 +436,9 @@ class ObservationExecutionTool:
         with self._get_obs_lock(obs_id):
             store = self.telmodel.oda.obs_store
             obs = store.get_obs_by_id(obs_id)
+            scheduler = getattr(self.tm, 'schedule', None)
+            if operation == 'delete' and scheduler is not None and obs_id in scheduler.managed:
+                raise ValueError('Cancel database-scheduled observations through OST')
             if obs is None:
                 raise ValueError('Observation is no longer in the schedule')
             validate_observation_control(obs, operation)
@@ -456,12 +493,12 @@ class ObservationExecutionTool:
             obs for obs in empty_obs
             if obs.scheduling_block_start <= now
             and (obs.scheduling_block_end is None or obs.scheduling_block_end > now)
+            and (getattr(self.tm, 'schedule', None) is None or self.tm.schedule.eligible(obs))
         ]
         if due_obs:
             for obs in due_obs:
                 action.set_obs_transition(obs=obs, transition=ObsTransition.START)
                 logger.info(f"Observation Execution Tool starting observation {obs.obs_id} scheduled to start at {obs.scheduling_block_start}")
-            return True
 
         future_obs = [obs for obs in empty_obs if obs.scheduling_block_start > now]
         next_obs = min(future_obs, key=lambda obs: obs.scheduling_block_start) if len(future_obs) > 0 else None
@@ -479,7 +516,8 @@ class ObservationExecutionTool:
                         f"starting at {next_obs.scheduling_block_start} in {fmt_duration(seconds_until_start)} HH:MM:SS.")
             return True
 
-        return False
+        action.set_timer_action(Action.Timer('obs_start_timer', Action.Timer.TIMER_STOP))
+        return bool(due_obs)
 
     def assign_resources(self, obs, action) -> bool:
         """ Process an observation resource allocation request.
@@ -848,7 +886,7 @@ class ObservationExecutionTool:
                 if acquisition_allowed
                 else False
             )
-            if target.pointing == PointingType.OFFSET_SCAN:
+            if target.pointing == PointingType.OFFSET_SCAN and target_config.feed_type != Feed.LOAD:
                 if getattr(getattr(target, 'scan', None), 'start', None) is None:
                     desired_scanning = False
                 elif (isinstance(desired_scanning, dict) and isinstance(dig_model.scanning, dict)
@@ -1009,7 +1047,12 @@ class ObservationExecutionTool:
             }
 
             target = obs.get_target_by_index(obs.tgt_idx)
-            if target is not None and target.pointing == PointingType.OFFSET_SCAN:
+            target_config = obs.get_target_config_by_index(obs.tgt_idx)
+            # LOAD acquisition is independent of dish motion. Keep the dish at
+            # its initial offset while it slews, and only arm a common epoch
+            # for sky acquisition after the dish is ready.
+            if (target is not None and target.pointing == PointingType.OFFSET_SCAN
+                    and target_config.feed_type != Feed.LOAD):
                 if target.scan.start is None:
                     # Both requests must be queued together, after all previous
                     # configuration acknowledgements, rather than relying on

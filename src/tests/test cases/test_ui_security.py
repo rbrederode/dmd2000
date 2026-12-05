@@ -93,7 +93,7 @@ def test_viewer_reads_operator_writes_and_admin_manages_users(secured, monkeypat
 
 
 def test_designer_submission_requires_operator_and_csrf(secured, monkeypatch):
-    from ui import observation_design
+    from ui import obs_design
     app, _ = secured
     calls = []
     def forward(method, url, **kwargs):
@@ -102,7 +102,7 @@ def test_designer_submission_requires_operator_and_csrf(secured, monkeypatch):
             {'dsh_id': 'dish003', 'dig_id': 'dig003'}]}}}}
         return SimpleNamespace(status_code=200, json=lambda: {
             'status': 'success', 'message': 'Accepted', 'payload': payload})
-    monkeypatch.setattr(observation_design.requests, 'request', forward)
+    monkeypatch.setattr(obs_design.requests, 'request', forward)
     data = {'title': 'Test design', 'dsh_id': 'dish003', 'targets': [{
         'pointing': 'SIDEREAL_TRACK', 'source': 'messier', 'catalogue_id': 'M82',
         'config': {'feed_type': 'H3T_1420', 'gain': 'AUTO1', 'center_freq': 1420400000,
@@ -255,6 +255,34 @@ def test_dish_controls_require_operator_and_csrf(secured, monkeypatch):
 
     assert operator.post('/api/commands', json={'app': 'dm', 'cmd': 'stop', 'value': 'dish001'}, headers=headers).status_code == 200
     assert len(calls) == 2
+
+
+def test_ost_session_roles_csrf_actor_and_calendar_query(secured, monkeypatch):
+    from ui import opt_service
+    app, _ = secured
+    calls = []
+    def forward(method, url, **kwargs):
+        calls.append((method, url, kwargs))
+        return SimpleNamespace(status_code=200, headers={}, json=lambda: {
+            'status':'success', 'message':'OK', 'payload':{}})
+    monkeypatch.setattr(opt_service.requests, 'request', forward)
+    assert app.test_client().get('/api/web/ost/settings').status_code == 401
+    viewer = app.test_client()
+    _, headers = login(viewer, 'viewer')
+    assert viewer.get('/api/web/ost/settings').status_code == 200
+    assert viewer.post('/api/web/ost/bookings', json={}, headers=headers).status_code == 403
+    operator = app.test_client()
+    _, headers = login(operator, 'operator')
+    assert operator.post('/api/web/ost/bookings', json={}).status_code == 400
+    response = operator.post('/api/web/ost/bookings', json={}, headers={**headers,'X-OST-Actor':'spoofed'})
+    assert response.status_code == 200
+    assert calls[-1][2]['headers']['X-OST-Actor'] == 'operator'
+    query = {'start':'2026-12-01T00:00:00Z', 'end':'2026-12-08T00:00:00Z','dsh_id':'dish003'}
+    assert operator.get('/api/web/ost/calendar',query_string=query).status_code == 200
+    assert calls[-1][2]['params'] == query
+    identifier = 'a' * 32
+    assert viewer.post('/api/web/ost/bookings/'+identifier+'/cancel', json={'revision':1}, headers=headers).status_code == 403
+    assert operator.post('/api/web/ost/bookings/'+identifier+'/cancel', json={'revision':1}, headers=headers).status_code == 200
 
 
 def test_live_digitiser_controls_require_operator_csrf_and_same_origin(secured, monkeypatch):

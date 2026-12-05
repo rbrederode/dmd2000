@@ -47,8 +47,11 @@ files remain on disk, but historical job folders are not automatically reopened.
 
 ## Design an observation
 
-Open **Design**, enter a title and description, and select a dish from the active
-telescope model. Choose a target and its receiver settings, then **Add target**.
+Open **Design**, enter a title and description, and select a dish from WEB's
+selected configuration profile. The designer reads the saved `DishList.json`
+through WEB, so creating/editing targets, importing definitions, saving drafts,
+previewing/downloading JSON and plotting altitude all work without TM running.
+Choose a target and its receiver settings, then **Add target**.
 Each entry retains its own feed, gain, frequency, bandwidth, sample rate,
 integration time and FFT size. Frequency fields use MHz; coordinates use decimal
 degrees. Targets can be edited, copied, reordered and removed.
@@ -131,7 +134,11 @@ unchanged target still allows JSON preview and observation submission.
 
 **Submit observation** generates a fresh observation ID and UTC
 NOW scheduling window, then injects an ordinary `alston-rt.ui.odt` message through
-WEB to TM. The window budgets frequency coverage and rounded integrations plus
+WEB to TM. Submission alone requires an available TM and validates the dish
+against its live configuration. The designer disables submission when TM is
+unavailable or its snapshot is stale; start TM and use **Refresh dishes** to
+check readiness again. Preview and altitude calculations always use saved
+configuration and do not require a TM snapshot. The window budgets frequency coverage and rounded integrations plus
 five minutes per position for setup/slewing. This allowance is not a visibility
 or arrival prediction; TM retains its normal execution checks. Submission needs
 operator/admin access and uses the existing session/CSRF protection. If the
@@ -972,19 +979,22 @@ It is shared by all Config Profiles. TM initialisation/RESYNC loads it into
 to WEB without serialising subsystem state to that configuration file. The
 initial reference matches rotation dish003: 53.234123°, −2.305485°, 77 m.
 
-The header LST clock uses the reference longitude and the browser UTC clock,
-updates once per second and needs no clock-specific HTTP polling. It shows
+The header LST clock reads the saved reference longitude through
+`GET /api/web/telescope/config`, independently of TM, and uses the browser UTC
+clock to update once per second. It refreshes configuration once per minute and
+when the page becomes visible or is restored. It shows
 approximate local mean sidereal time; hover for the observatory name and longitude.
 No longitude means `LST —`, never an assumed zero longitude or browser timezone.
-Change the JSON and RESYNC/restart TM to publish new attributes; the browser
-picks them up through existing snapshots. Dish-specific pointing calculations
+Saving in the Telescope editor updates LST immediately; direct JSON edits are
+picked up by the next configuration refresh. RESYNC/restart TM to apply the saved
+attributes to TM. Dish-specific pointing calculations
 continue to use the dish's own location.
 
 The first Configuration tab is **Telescope**, editing name, latitude, longitude
 and height in this shared file. Its message states that changes apply across all
 Config Profiles. Save uses versioned, atomic WEB persistence with existing
-operator/admin and CSRF controls. Select TM and RESYNC after saving; LST changes
-only when TM publishes the applied location. Refresh and Cancel use the shared
+operator/admin and CSRF controls. LST changes immediately after saving without
+TM running. Select TM and RESYNC to apply the saved location to TM. Refresh and Cancel use the shared
 editor's unsaved-change handling. No dish or per-profile configuration is changed.
 
 ## Config → Weather

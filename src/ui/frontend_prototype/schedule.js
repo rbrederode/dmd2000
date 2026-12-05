@@ -61,8 +61,13 @@
       scanState(scan.status) !== 'EMPTY' || scan.read_start != null || scan.read_end != null || scan.tgt_acq_dt != null));
     return ['EMPTY', 'IDLE'].includes(status) && !started ? 'delete' : null;
   }
+  function bookingId(obs) {
+    return /^[a-f0-9]{32}$/.test(obs.booking_id || '') ? obs.booking_id
+      : /^OST-([a-f0-9]{32})$/.exec(obs.obs_id || '')?.[1];
+  }
   function controlButton(obs, controls) {
     const operation = controlOperation(obs);
+    if (operation === 'delete' && bookingId(obs)) return '';
     if (!operation || !controls || obs._history) return '';
     const pending = controls.pending?.has(obs.obs_id);
     const label = {delete:'Delete',abort:'Abort',restart:'Restart'}[operation];
@@ -134,16 +139,22 @@
       const open = expanded.has(key), id = 'schedule-' + namespace + '-scans-' + index;
       const observingDuration = obs.estimated_observation_duration || duration(obs.total_integration_time);
       const detail = details.get(key);
+      const reservation = !obs._history && bookingId(obs);
+      const title = obs.booking_title || obs.title;
+      const definitionTitle = obs.booking_title && obs.title && obs.booking_title !== obs.title
+        ? `<small class="schedule-definition-title">Definition: ${escape(obs.title)}</small>` : '';
+      const scheduleLink = reservation ? `<button type="button" class="zk-icon-btn schedule-booking-icon" data-schedule-booking="${escape(reservation)}" title="View in Schedule" aria-label="View ${escape(title || 'booking')} in Schedule"><svg class="ico" aria-hidden="true"><use href="#i-calendar" /></svg></button>` : '';
       const contents = !obs._history ? (open ? scanDetails(obs, { profile }) : '')
         : detail?.observation ? scanDetails({ ...detail.observation, _history: true }, { filename: obs.filename, folder: obs.folder, profile, ...source })
         : detail?.error ? `<p class="zk-muted">${escape(detail.error)} <button type="button" class="zk-btn is-sm" data-history-retry="${escape(key)}">Retry</button></p>`
         : '<p class="zk-muted" role="status">Loading saved scans…</p>';
       return `<tr class="schedule-observation${open ? ' is-expanded' : ''}" data-schedule-observation="${escape(key)}">`
         + `<td><button type="button" class="schedule-toggle" data-schedule-toggle="${escape(key)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} title="${escape(obs.obs_id)}"><span aria-hidden="true">${open ? '▾' : '▸'}</span><span>${escape(obs.obs_id)}</span></button></td>`
-        + `<td class="schedule-title" title="${escape(obs.title || '')}">${escape(show(obs.title))}</td><td>${escape(show(obs.dsh_id))}</td><td${obs._history ? ` title="Saved execution state: ${escape(show(obs.obs_state))}"` : ''}>${chip(obs._history ? historyStatus(obs) : obsState(obs.obs_state))}</td>`
+        + `<td class="schedule-title" title="${escape(title || '')}${definitionTitle ? ' · Definition: ' + escape(obs.title) : ''}"><span class="schedule-title-text">${escape(show(title))}</span>${definitionTitle}</td><td>${escape(show(obs.dsh_id))}</td><td${obs._history ? ` title="Saved execution state: ${escape(show(obs.obs_state))}"` : ''}>${chip(obs._history ? historyStatus(obs) : obsState(obs.obs_state))}</td>`
         + `<td class="schedule-date">${timestamp(obs.scheduling_block_start)}</td><td class="schedule-date">${timestamp(obs.scheduling_block_end)}</td>`
-        + `<td class="zk-mono">${escape(observingDuration)}</td><td class="schedule-date">${timestamp(obs.created)}</td><td class="schedule-contact" title="${escape(obs.user_email || '')}"><div class="schedule-contact-content"><span class="schedule-contact-text">${escape(show(obs.user_email))}</span>${controlButton(obs, source.controls)}</div></td></tr>`
-        + (open ? `<tr class="schedule-expanded" id="${id}"><td colspan="9">${contents}</td></tr>` : '');
+        + `<td class="zk-mono">${escape(observingDuration)}</td><td class="schedule-date">${timestamp(obs.created)}</td><td class="schedule-contact" title="${escape(obs.user_email || '')}"><div class="schedule-contact-content"><span class="schedule-contact-text">${escape(show(obs.user_email))}</span>${controlButton(obs, source.controls)}</div></td>`
+        + (obs._history ? '' : `<td class="schedule-booking-cell">${scheduleLink}</td>`) + '</tr>'
+        + (open ? `<tr class="schedule-expanded" id="${id}"><td colspan="${obs._history ? 9 : 10}">${contents}</td></tr>` : '');
     }).join('');
   }
   function init(doc, win, fetcher = fetch) {
@@ -190,10 +201,10 @@
         const ids = new Set(list.map(obs => obs.obs_id));
         for (const id of state.expanded) if (!ids.has(id)) state.expanded.delete(id);
       }
-      const html = list == null ? '<tr><td colspan="9" class="zk-muted">Waiting for the observation queue from TM.</td></tr>'
+      const html = list == null ? '<tr><td colspan="10" class="zk-muted">Waiting for the observation queue from TM.</td></tr>'
         : list.length ? rows(list, state.expanded, 'live', new Map(), state.data?.profile, {controls:{
             disabled:state.data?.stale || state.data?.tm_connected === false || win.DmdSession?.can_edit === false,
-            pending:state.pendingControls}}) : '<tr><td colspan="9" class="zk-muted">No observations are queued or running.</td></tr>';
+            pending:state.pendingControls}}) : '<tr><td colspan="10" class="zk-muted">No observations are queued or running.</td></tr>';
       paint($('observations'), $('scroll'), html);
       renderHistory();
     }
@@ -289,6 +300,14 @@
         $('freshness').textContent = (state.data.stale ? 'Stale snapshot. ' : '') + 'TM Config Profile: ' + show(state.data.profile)
           + ' · Snapshot: ' + timestamp(state.data.snapshot_at) + ' UTC · Received ' + Math.round(state.data.age_seconds || 0)
           + ' seconds ago. WEB polls TM every 30 seconds.' + (state.data.last_error ? ' ' + state.data.last_error : '');
+        const sync = state.data.telescope_model.schedule_sync;
+        const syncNode = $('sync');
+        if (syncNode) {
+          syncNode.textContent = sync?.enabled ? 'OST: ' + sync.environment + ' · 48-hour window · last successful refresh: '
+            + timestamp(sync.last_success) + (sync.last_success ? ' UTC' : '')
+            + (sync.last_error ? ' · ' + sync.last_error : '') : 'Database scheduling is not enabled in this TM.';
+          syncNode.className = 'zk-muted' + (sync?.last_error ? ' is-error' : '');
+        }
         render();
       } catch (error) {
         if (state.stopped) return;
@@ -437,6 +456,12 @@
       } finally { state.downloads.delete(url); button.disabled = false; }
     }
     $('observations').addEventListener('click', event => {
+      const booking = event.target.closest('[data-schedule-booking]');
+      if (booking?.dataset?.scheduleBooking) {
+        event.preventDefault();
+        win.DmdOst?.revealBooking(booking.dataset.scheduleBooking);
+        return;
+      }
       const control=event.target.closest('[data-schedule-control]');
       if (control) { controlObservation(control.dataset.observationId,control.dataset.scheduleControl); return; }
       const signal = event.target.closest('[data-scan-signal]');
@@ -465,7 +490,7 @@
     });
     $('refresh').addEventListener('click', () => { refresh(true); refreshHistory(true); });
     $('history-refresh')?.addEventListener('click', () => refreshHistory(true));
-    win.addEventListener('dmd:view', event => { if (event.detail === 'schedule') { refresh(); refreshHistory(true); } });
+    win.addEventListener('dmd:view', event => { if (event.detail === 'executions') { refresh(); refreshHistory(true); } });
     refresh(); refreshHistory(true);
     let pollTick = 0;
     const timer = win.setInterval(() => {

@@ -177,7 +177,11 @@
       $('count').textContent = state.targets.length ? `${state.targets.length} target entries · ${count} scan positions` : 'Add your first target using the form.';
       $('summary').innerHTML = `<dt>Scan positions</dt><dd>${count}</dd><dt>Integration requested</dt><dd>${escape(seconds)} s</dd><dt>Setup/slew allowance</dt><dd>${count * 300} s</dd>`;
       const disabled = state.busy || state.blocked || state.submitted || !state.options || !state.targets.length || !$('dish').value || !$('title').value.trim() || editorDirty() || win.DmdSession?.can_edit === false;
-      $('submit').disabled = disabled; $('preview').disabled = state.busy;
+      $('submit').disabled = disabled || state.options?.tm_connected === false; $('preview').disabled = state.busy;
+      $('availability').textContent = !state.options ? 'Loading saved dish configuration…'
+        : state.options.tm_connected === false
+          ? 'TM is unavailable. You can design, preview and download JSON. Start TM and refresh dishes to enable submission.'
+          : 'Design uses the saved dish configuration. Submission validates against the live TM configuration.';
       $('target-fields').disabled = state.busy || !state.options;
       $('refresh').disabled = state.busy;
       $('new').disabled = state.busy || !state.options;
@@ -374,7 +378,7 @@
         if (!selected) return;
         const dishAvailable = applyDesign(selected);
         $('import-dialog').close();
-        message(dishAvailable ? 'Observation loaded. Select any target to edit it, then preview and submit.' : `Observation loaded. Dish ${selected.dsh_id || '(unspecified)'} is not available in TM; select a configured dish.`,!dishAvailable);
+        message(dishAvailable ? 'Observation loaded. Select any target to edit it, then preview or download JSON.' : `Observation loaded. Dish ${selected.dsh_id || '(unspecified)'} is not in the selected configuration profile; select a configured dish.`,!dishAvailable);
       } catch (error) { $('import-message').textContent = error.message; }
     });
     $('import-close').addEventListener('click', () => $('import-dialog').close());
@@ -408,8 +412,8 @@
           } catch (_) { message('Saved draft could not be restored.'); }
         }
         if (refresh) {
-          if (selected && !state.options.dishes.some(d => d.dsh_id === selected)) message(`Dish ${selected} is no longer present in TM's model. Choose an available dish.`, true);
-          else message('Dish list refreshed from Telescope Manager.');
+          if (selected && !state.options.dishes.some(d => d.dsh_id === selected)) message(`Dish ${selected} is no longer present in the saved configuration. Choose an available dish.`, true);
+          else message('Dish list refreshed from saved configuration.');
         }
         dishInfo(); renderTargets(); if (state.selected) showAltitude(state.selected, false);
       } catch (error) { message(error.message, true); }
@@ -418,6 +422,10 @@
     $('refresh').addEventListener('click', () => load(true));
     async function send(operation) {
       if (state.busy || (operation === 'submit' && state.blocked)) return;
+      if (operation === 'submit' && state.options?.tm_connected === false) {
+        message('TM is unavailable. Start TM and refresh dishes before submitting. Design and JSON preview remain available.', true);
+        return;
+      }
       if (operation === 'preview') {
         $('json').hidden = true; $('download').disabled = true;
         $('json-message').textContent = 'Validating observation definition…';

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Require two consecutive stationary readings outside target tolerance before declaring a stalled dish slew; reset the count on movement and new slews.
+
+- Allow LOAD sampling during initial dish acquisition for offset targets, without arming dish motion; retain common UTC starts for sky sweeps.
+
+- Carry OST booking identity/name into observation metadata and display the booking name in Executions alongside the definition title. Add View in Schedule navigation to the correct dish/date and show the observation ID in booking details; scheduled work no longer offers the manual Delete action.
+
+- Add initial TM schedule consumption from the shared `obs/` OST repository: reconcile a rolling 48-hour window on startup, RESYNC and every minute; merge manual intake without deleting unrelated work; atomically claim observations before execution; persist outcomes only in observation metadata; recover interrupted/missed work without automatic replay; and enforce resource handover deadlines with database-independent cleanup. Expose synchronization diagnostics in Executions and add matching database/environment launch settings plus `--no_ost`.
+
+- Rename the OST Bookings tab to Schedule and the execution queue tab to Executions, using the former Targets crosshair icon for Executions and removing the unused Targets navigation tab. Update view routes and the designer's execution link accordingly.
+
+- Show a sideways availability/reliability arrow at displayed 0.00% and 100.00%, including rounded boundary values, while preserving normal trend arrows between those limits.
+
+- Allow observation design without TM: load saved dish configuration through WEB for target editing, JSON preview/export and altitude calculations. Show injection availability separately, disable submission while TM is unavailable and retain live-TM validation for injection.
+
+- Add an All dishes filter to the OST calendar and reservation list, with dish-labelled slots, a Dish column and the selected slot's dish carried into new bookings.
+
+- Identify shared-digitiser exclusions in the OST calendar with labels such as "dig001 reserved by dish001", including the tooltip and accessible label.
+
+- Load the header LST reference longitude directly from the shared telescope JSON through WEB, independently of TM snapshots. Telescope saves update LST immediately; periodic configuration refresh picks up external changes and retains the last loaded location during temporary WEB outages.
+
+- Keep the OST calendar on the dish selected in the reservation dialog and preserve that selection during refresh. Booking conflicts now identify the reserved dish or shared digitiser, booking title and UTC interval.
+
+- Add an independent Observation Scheduling Tool to WEB with a weekly UTC booking calendar, SQLite reservations and history, a six-month booking horizon, maintenance exclusions, shared-digitiser conflict checks, revision-checked edits/cancellation and validated observation-definition snapshots. Bookings persist across profile changes; explicit database/environment settings isolate tests. TM/OET execution integration remains deferred.
+
 - Add per-target filterbank controls to the observation designer for enabling, editing, disabling and removing output settings. Imported values are shown with milliseconds for time settings, MHz for subband frequencies and an explicit SIGPROC export data type. Validate capture-band/FFT compatibility before injection and retain editable imports with incompatible settings.
 
 - Permit fixed-dish drift observations without target AltAz in the designer. Imported pulsar sky coordinates and filterbank settings are preserved; non-steerable DRIFT dishes use their configured physical pointing, while steerable dishes still require explicit drift AltAz. Added a Dish fixed pointing source and altitude preview from the driver configuration.

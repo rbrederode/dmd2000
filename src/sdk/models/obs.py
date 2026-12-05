@@ -114,6 +114,8 @@ class ObsModel(BaseModel):
         "_type": And(str, lambda v: v == "ObsModel"),                           # Type identifier for the model
         "obs_id": And(Or(None, str), lambda v: v is None or isinstance(v, str)),# Unique identifier
         "title": And(str, lambda v: isinstance(v, str)),                        # Short description (255 chars) 
+        "booking_id": Or(None, str),                                          # OST reservation identity, if scheduled
+        "booking_title": str,                                                 # Reservation label; title remains the definition title
         "description": And(str, lambda v: isinstance(v, str)),                  # Description (no strict upper limit)
         "obs_state": And(ObsState, lambda v: isinstance(v, ObsState)),
 
@@ -178,6 +180,8 @@ class ObsModel(BaseModel):
             "_type": "ObsModel",
             "obs_id": None,
             "title": "",
+            "booking_id": None,
+            "booking_title": "",
             "description": "",
             "obs_state": ObsState.EMPTY,
             "targets": [],

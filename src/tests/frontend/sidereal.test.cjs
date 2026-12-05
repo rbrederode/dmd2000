@@ -27,24 +27,28 @@ test('formatting wraps at midnight and unavailable coordinates never imply Green
   }
 });
 
-test('header ticks locally, recovers from suspended tabs and applies new snapshot locations', () => {
+test('header reads the saved location without TM, ticks locally and recovers from suspended tabs', async () => {
   const clock = {}, localClock = {}, utcClock = {};
   const docEvents = {}, winEvents = {};
-  let now = Date.parse('2026-11-15T12:00:00Z'), tick, stopped = false;
+  let now = Date.parse('2026-11-15T12:00:00Z'), tick, stopped = 0, requests = 0;
   const doc = {getElementById: id => id === 'observatory-lst' ? clock : id === 'browser-local-time' ? localClock : utcClock, addEventListener: (name, callback) => docEvents[name] = callback};
-  const win = {Date: {now: () => now}, setInterval(callback, ms) {assert.equal(ms, 1000); tick = callback; return 1;},
-    clearInterval() {stopped = true;}, addEventListener: (name, callback) => winEvents[name] = callback,
-    fetch() {throw new Error('The clock must not fetch server data');}};
+  const win = {Date: {now: () => now}, setInterval(callback, ms) {if (ms === 1000) tick = callback; else assert.equal(ms, 60000); return ms;},
+    clearInterval() {stopped++;}, setTimeout, clearTimeout, addEventListener: (name, callback) => winEvents[name] = callback,
+    async fetch(url, options) {
+      assert.equal(url, '/api/web/telescope/config'); assert.equal(options.cache, 'no-store'); requests++;
+      return {ok:true, json:async()=>({status:'success',payload:{config:{name:'Reference Observatory',longitude:-2.305485}}})};
+    }};
   const controller = init(doc, win);
   assert.equal(clock.textContent, 'LST —');
   assert.equal(utcClock.textContent, 'UTC 12:00:00');
   const local = new Date(now);
   assert.equal(localClock.textContent, 'Local ' + [local.getHours(),local.getMinutes(),local.getSeconds()].map(value=>String(value).padStart(2,'0')).join(':'));
-  controller.setConfig({name:'Reference Observatory', longitude:-2.305485});
+  await controller.ready;
   assert.equal(clock.textContent, 'LST 15:29:08');
   assert.match(clock.title, /Reference Observatory.*-2.305485°.*mean sidereal/);
   now += 600000; // Timer throttling/sleep: calculate the current time, do not increment.
   tick();
+  assert.equal(requests,1, 'Clock ticks must not fetch configuration each second');
   assert.equal(utcClock.textContent, 'UTC 12:10:00');
   assert.equal(clock.textContent, 'LST ' + formatHours(getLocalMeanSiderealHours(now, -2.305485)));
   now += 3600000;
@@ -57,5 +61,56 @@ test('header ticks locally, recovers from suspended tabs and applies new snapsho
   assert.equal(clock.textContent, 'LST ' + formatHours(getLocalMeanSiderealHours(now, 15)));
   controller.setConfig({longitude:null});
   assert.equal(clock.textContent, 'LST —');
-  controller.stop(); assert.equal(stopped, true);
+  controller.stop(); assert.equal(stopped, 2);
+});
+
+function harness(fetch) {
+  const clock = {}, timers = new Map();
+  const doc = {getElementById:id=>id==='observatory-lst'?clock:null,addEventListener(){}};
+  const win = {Date:{now:()=>Date.parse('2026-11-15T12:00:00Z')}, fetch, setTimeout, clearTimeout,
+    setInterval(fn, ms) {timers.set(ms,fn); return ms;}, clearInterval(ms) {timers.delete(ms);},addEventListener(){}};
+  return {clock,timers,controller:init(doc,win)};
+}
+
+test('missing longitude shows a dash; periodic reads recover and failed reads retain the last location',async()=>{
+  let config={longitude:null}, offline=false;
+  const h=harness(async()=> {
+    if(offline)throw new Error('WEB unavailable');
+    return {ok:true,json:async()=>({status:'success',payload:{config}})};
+  });
+  await h.controller.ready;
+  assert.equal(h.clock.textContent,'LST —');
+  assert.match(h.clock.title,/configure an observatory longitude/);
+  config={name:'Observatory',longitude:-2.305485};
+  await h.timers.get(60000)();
+  assert.equal(h.clock.textContent,'LST 15:29:08');
+  offline=true;await h.controller.refreshConfig();
+  assert.equal(h.clock.textContent,'LST 15:29:08');
+  assert.match(h.clock.title,/Using the last loaded location/);
+  offline=false;config={longitude:0};await h.controller.refreshConfig();
+  assert.doesNotMatch(h.clock.title,/Could not read/);
+  assert.notEqual(h.clock.textContent,'LST —');
+  config={longitude:null};await h.controller.refreshConfig();
+  assert.equal(h.clock.textContent,'LST —');
+  h.controller.stop();
+});
+
+test('a delayed configuration read cannot replace a location just saved in the editor',async()=>{
+  let resolve;
+  const h=harness(()=>new Promise(done=>resolve=done));
+  h.controller.setConfig({name:'Just saved',longitude:15});
+  resolve({ok:true,json:async()=>({status:'success',payload:{config:{name:'Old location',longitude:0}}})});
+  await h.controller.ready;
+  assert.match(h.clock.title,/Just saved/);
+  assert.equal(h.clock.textContent,'LST '+formatHours(getLocalMeanSiderealHours(Date.parse('2026-11-15T12:00:00Z'),15)));
+  h.controller.stop();
+});
+
+test('configuration read failures keep local and UTC clocks independent and report the missing LST source',async()=>{
+  for(const fetch of [async()=>{throw new Error('offline');},async()=>({ok:false,json:async()=>({status:'error'})})]) {
+    const h=harness(fetch);await h.controller.ready;
+    assert.equal(h.clock.textContent,'LST —');
+    assert.match(h.clock.title,/Could not read Telescope configuration from WEB/);
+    h.controller.stop();
+  }
 });

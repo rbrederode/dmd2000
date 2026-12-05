@@ -32,6 +32,8 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
     (logs / 'trace/tm.html').write_text('<html><head></head><body><details>live test trace</details></body></html>')
     (tmp_path / 'LaunchConfig.json').write_text(json.dumps({
         '_type': 'LaunchConfigModel', 'profile': 'test', 'log_dir': str(logs), 'launches': []}))
+    config_source = Path(__file__).resolve().parents[2] / 'config/rotation/DishList.json'
+    (tmp_path / 'DishList.json').write_bytes(config_source.read_bytes())
     auth_app = Flask('bootstrap')
     security = init_security(auth_app, state)
     with auth_app.app_context():
@@ -48,6 +50,7 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
         process = subprocess.Popen([sys.executable, '-m', 'web.web_server', '--profile_dir', str(tmp_path),
             '--http_port', str(api_port), '--ui_port', str(ui_port), '--cmd_port', str(cmd_port),
             '--tm_port', str(tm_port), '--ui_state_dir', str(state), '--ui_data_root', str(tmp_path),
+            '--ost_database', str(tmp_path / 'ost.sqlite'), '--ost_environment', 'integration-test',
             '--ui_cache_dir', str(tmp_path / 'cache'), '--headless'],
             cwd=src, env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
@@ -72,6 +75,40 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
             assert result.status_code == 200 and 'auth.js' in result.text
             identity = session.get(ui + '/api/auth/me', timeout=2).json()
             assert identity['can_manage_users']
+            # Observation planning also reads saved profiles without a running TM.
+            options = session.get(ui + '/api/design/options', timeout=5)
+            assert options.status_code == 200, options.text
+            assert options.json()['payload']['tm_connected'] is False
+            definition = json.loads((src / 'config/rotation/obs_solar_drive_1min.json').read_text())
+            csrf_headers = {'X-CSRFToken':identity['csrf_token']}
+            imported = session.post(ui + '/api/design/import', json={'definition':definition}, headers=csrf_headers, timeout=5)
+            assert imported.status_code == 200, imported.text
+            design = imported.json()['payload']['observations'][0]
+            preview = session.post(ui + '/api/design/preview', json=design, headers=csrf_headers, timeout=5)
+            assert preview.status_code == 200, preview.text
+            assert preview.json()['payload']['obs_list'][0]['dsh_id'] == design['dsh_id']
+            rejected = session.post(ui + '/api/design/submit', json=design, headers=csrf_headers, timeout=5)
+            assert rejected.status_code == 503 and rejected.json()['code'] == 'not_connected'
+            # OST works through the real private console/API listeners with no TM.
+            from datetime import datetime, timedelta
+            settings = session.get(ui + '/api/web/ost/settings', timeout=3).json()['payload']
+            assert settings['environment'] == 'integration-test' and settings['execution_enabled']
+            start = datetime.fromisoformat(settings['bookable_start']) + timedelta(hours=1)
+            booking = {'dsh_id':settings['dishes'][0]['dsh_id'], 'title':'Independent OST booking',
+                       'start':start.isoformat(), 'end':(start+timedelta(hours=1)).isoformat()}
+            created = session.post(ui + '/api/web/ost/bookings', json=booking,
+                headers={'X-CSRFToken':identity['csrf_token']}, timeout=3)
+            assert created.status_code == 201, created.text
+            saved = created.json()['payload']['booking']
+            assert saved['owner'] == 'admin'
+            calendar = session.get(ui + '/api/web/ost/calendar', params={
+                'start':start.isoformat(), 'end':(start+timedelta(hours=2)).isoformat(),
+                'dsh_id':booking['dsh_id']}, timeout=3).json()['payload']
+            assert calendar['slots'][0]['available'] is False
+            assert calendar['reservations'][0]['id'] == saved['id']
+            cancelled = session.post(ui + '/api/web/ost/bookings/' + saved['id'] + '/cancel',
+                json={'revision':saved['revision']}, headers={'X-CSRFToken':identity['csrf_token']}, timeout=3)
+            assert cancelled.status_code == 200 and cancelled.json()['payload']['booking']['status'] == 'CANCELLED'
             command = session.post(ui + '/api/commands', headers={'X-CSRFToken': identity['csrf_token']},
                 json={'app': 'web', 'cmd': 'trace', 'value': 'ON'}, timeout=8)
             assert command.status_code == 200 and command.json()['status'] == 'success', command.text

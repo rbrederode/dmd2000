@@ -241,7 +241,7 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
     from ui.diagnostics import register_diagnostics
     register_diagnostics(app, diagnostic_profile)
 
-    from ui.observation_design import register_observation_design
+    from ui.obs_design import register_observation_design
     register_observation_design(app, web_url, web_token)
 
     from ui import commands
@@ -419,7 +419,12 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
     @app.route('/api/web/<path:resource>', methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
     def web_api(resource):
         spectrum = bool(re.fullmatch(r'observations/[A-Za-z0-9][A-Za-z0-9_.:+-]{0,254}/scans/\d+/\d+/\d+/(?:spr|signal)', resource))
+        ost = resource.startswith('ost/')
         allowed = ((resource == 'profiles' and request.method == 'GET')
+                   or (resource in ('ost/settings', 'ost/calendar') and request.method == 'GET')
+                   or (resource == 'ost/bookings' and request.method == 'POST')
+                   or (re.fullmatch(r'ost/bookings/[a-f0-9]{32}', resource) and request.method in ('GET', 'PATCH'))
+                   or (re.fullmatch(r'ost/bookings/[a-f0-9]{32}/cancel', resource) and request.method == 'POST')
                    or (spectrum and (request.method == 'GET' or (resource.endswith('/signal') and request.method == 'POST')))
                    or (resource == 'observations' and request.method == 'GET')
                    or (re.fullmatch(r'observations/[A-Za-z0-9][A-Za-z0-9_.:+-]{0,254}', resource) and request.method == 'GET')
@@ -435,6 +440,9 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
         if not web_token:
             return jsonify(status='error', message='WEB authentication is not configured for this console', code='not_configured'), 503
         headers = {'X-Webhook-Token': web_token}
+        if ost:
+            from flask_security import current_user
+            headers['X-OST-Actor'] = current_user.username if getattr(current_user, 'is_authenticated', False) else 'console'
         for name in ('If-Match', 'X-Config-Profile'):
             if name in request.headers:
                 headers[name] = request.headers[name]
@@ -442,7 +450,11 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
             headers['X-Config-Profile'] = request.args['profile']
         upstream = None
         try:
-            if resource == 'observations' or resource.startswith('observations/'):
+            if resource == 'ost/calendar':
+                if set(request.args) - {'start', 'end', 'dsh_id'}:
+                    abort(400, 'Use start, end and optional dsh_id')
+                query = {'params': request.args.to_dict()}
+            elif resource == 'observations' or resource.startswith('observations/'):
                 if set(request.args) - ({'folder', 'profile'} if spectrum else {'folder'}):
                     abort(400, 'Only relative observation folders are accepted')
                 query = {'params': {'folder': request.args['folder']}} if 'folder' in request.args else {}

@@ -48,3 +48,6 @@ session.key
 password.salt
 
 .users.lock
+
+# Local observation scheduling databases
+ost.sqlite*
