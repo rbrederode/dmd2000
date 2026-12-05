@@ -447,7 +447,7 @@ def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, fe
     instruction = sent_dig[-1]['scanning']
     if pointing == PointingType.OFFSET_SCAN and feed != Feed.LOAD:
         assert instruction['start_utc'] == sent_dish[-1]['scan_start']['start_utc']
-        assert 1.9 < (target.scan.start-before).total_seconds() < 2.1
+        assert 4.9 < (target.scan.start-before).total_seconds() < 5.1
         # A second integration keeps the same epoch and does not re-arm DM.
         dig.scanning = instruction
         assert oet.start_obs_scanning(observation, Action())
