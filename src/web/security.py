@@ -71,6 +71,13 @@ def _secret(path, environment):
     return value
 
 
+def local_webhook_secret():
+    """Use the local WEB state directory for the local launcher's API token."""
+    directory = Path(os.getenv('DMD_UI_STATE_DIR', DEFAULT_STATE_DIR)).expanduser().resolve()
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return _secret(directory / 'local-webhook.key', 'WEBHOOK_SECRET')
+
+
 def public_user(user):
     return {'id': user.id, 'username': user.username, 'active': user.active,
             'roles': sorted(role.name for role in user.roles)}

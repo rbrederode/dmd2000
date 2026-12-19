@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add `scripts/install_mac.sh` to install Python 3.12, Tk and RTL-SDR through Homebrew, set up project dependencies in `.venv` and check the local TM and WEB launch commands. Document first-time administrator setup in the README.
+
+- Fix local WEB startup when the new Terminal window has no `WEBHOOK_SECRET`. The local launcher now lets WEB generate and reuse a private token in its state directory. An explicit secret still takes precedence.
+
+- Switch both rotation profile digitisers to `rtlstream` and increase the settling time for `dig003` from 2 to 4 seconds. Update the Cygnus five-point observation to sample at 2.048 MS/s and set the third target's scan offset to zero.
+
+- Increase the lead time for synchronised digitiser sampling and dish motion during offset scans from 2 to 5 seconds.
+
 - Require two consecutive stationary readings outside target tolerance before declaring a stalled dish slew; reset the count on movement and new slews.
 
 - Allow LOAD sampling during initial dish acquisition for offset targets, without arming dish motion; retain common UTC starts for sky sweeps.

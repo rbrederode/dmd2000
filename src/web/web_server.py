@@ -30,8 +30,11 @@ logger = logging.getLogger(__name__)
 app = Flask(__name__)
 
 
-# Load secrets from environment variables
 WEBHOOK_SECRET = os.getenv('WEBHOOK_SECRET')
+if not WEBHOOK_SECRET and os.getenv('DMD_LOCAL_WEBHOOK') == '1':
+    from web.security import local_webhook_secret
+    # The embedded UI also reads WEBHOOK_SECRET when it creates its API client.
+    WEBHOOK_SECRET = os.environ['WEBHOOK_SECRET'] = local_webhook_secret()
 if not WEBHOOK_SECRET:
     raise ValueError("WEBHOOK_SECRET environment variable must be set")
 

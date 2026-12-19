@@ -8,7 +8,7 @@
             "_type": "LaunchModel",
             "app_name": "web",
             "entity_id": "web001",
-            "env": {},
+            "env": {"DMD_LOCAL_WEBHOOK": "1"},
             "program": "python",
             "args": [
                 "-u",

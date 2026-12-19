@@ -21,8 +21,9 @@ def free_port():
         return sock.getsockname()[1]
 
 
-@pytest.mark.parametrize('stop_signal', [signal.SIGINT, signal.SIGTERM])
-def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
+@pytest.mark.parametrize('stop_signal, local_launch', [
+    (signal.SIGINT, False), (signal.SIGTERM, True)])
+def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal, local_launch):
     api_port, ui_port, cmd_port, tm_port = [free_port() for _ in range(4)]
     state = tmp_path / 'auth'
     logs = tmp_path / 'diagnostic-logs'
@@ -42,6 +43,11 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
         db.engine.dispose()
     src = Path(__file__).resolve().parents[2]
     env = {**os.environ, 'PYTHONPATH': str(src), 'WEBHOOK_SECRET': 'test-web-secret'}
+    if local_launch:
+        config = json.loads((src / 'config/local/LaunchConfig.json').read_text())
+        env.pop('WEBHOOK_SECRET')
+        env.update(next(item['env'] for item in config['launches'] if item['entity_id'] == 'web001'))
+        env['DMD_UI_STATE_DIR'] = str(state)
     env['WEB_COMMAND_ENDPOINTS'] = json.dumps({'web': {'host': '127.0.0.1', 'port': cmd_port}})
     log = tmp_path / 'combined.log'
     api = f'http://127.0.0.1:{api_port}'
@@ -65,6 +71,10 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal):
             else:
                 pytest.fail(log.read_text())
             assert requests.get(api + '/health', timeout=2).status_code == 200
+            if local_launch:
+                key = state / 'local-webhook.key'
+                assert key.stat().st_mode & 0o777 == 0o600
+                assert key.read_text() and key.read_text() not in log.read_text()
             assert requests.get(ui + '/', allow_redirects=False, timeout=2).status_code == 302
             assert requests.get(ui + '/api/auth/me', timeout=2).status_code == 401
             assert requests.get(ui + '/api/diagnostics/tm/log', timeout=2).status_code == 401

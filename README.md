@@ -10,7 +10,38 @@ Observations of known radio sources are conducted to characterise the performanc
 
 # Installation Instructions
 
-pip install -r src/requirements.txt
+## macOS
+
+Install [Homebrew](https://brew.sh/) and the Xcode Command Line Tools
+(`xcode-select --install`) if needed. From the repository root, run
+
+```bash
+bash scripts/install_mac.sh
+```
+
+The script installs missing Homebrew packages for Python 3.12, Tk and
+RTL-SDR. It creates or reuses `.venv`, installs `src/requirements.txt`,
+checks dependencies and previews the local launch commands. Rerun it after
+requirements change. It leaves incompatible environments in place and exits.
+
+Activate the environment in each new terminal before running DMD. For
+example, to start Telescope Manager and the web server locally, run
+
+```bash
+source .venv/bin/activate
+./launch --profile local tm001 web001
+```
+
+The local WEB launcher uses `WEBHOOK_SECRET` if set in the new Terminal
+window. Otherwise it creates a private token on first use and reuses it
+from `~/.local/share/dmd2000/web/local-webhook.key` (or `DMD_UI_STATE_DIR`).
+Other profiles still require an explicit secret. For the [local console](http://127.0.0.1:8765/),
+create your first administrator once with
+`PYTHONPATH=src python -m web.users create --username admin --role admin`.
+
+## Manual installation
+
+With your Python environment active, run `python -m pip install -r src/requirements.txt`.
 
 Shared Python packages live under `src/sdk`: `sdk.env` provides the application
 runtime, `sdk.ipc` provides messaging and TCP transport, `sdk.models` defines
