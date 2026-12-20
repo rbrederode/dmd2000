@@ -1,0 +1,7 @@
+galactic_longitude_deg,galactic_latitude_deg,maximum_geometric_elevation_deg,reason
+5,15,20.19,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check
+60,-70,20.059,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check
+75,-75,20.291,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check
+185,-70,20.281,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check
+215,-35,20.084,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check
+335,40,20.11,No robust all-date 60-second window at 20.25-degree planning guard; revisit only with date-specific check

@@ -1,0 +1,1556 @@
+{
+  "title": "Galactic Sky Survey Coverage 07 - 06:00 UTC (60 s)",
+  "capabilities": "Pointing and Tracking",
+  "diameter": 3.0,
+  "f/d_ratio": 2.0,
+  "latitude": 53.23409,
+  "longitude": -2.305533,
+  "total_integration_time": 2700,
+  "estimated_slewing_time": 219,
+  "estimated_observation_duration": "01:00:00",
+  "scheduling_block_start": {
+    "_type": "relativetime",
+    "value": "+00:00:10"
+  },
+  "scheduling_block_end": {
+    "_type": "relativetime",
+    "value": "01:00:10"
+  },
+  "dsh_id": "dish003",
+  "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+  "obs_state": {
+    "_type": "enum.IntEnum",
+    "instance": "ObsState",
+    "value": "EMPTY"
+  },
+  "_type": "ObsModel",
+  "target_configs": [
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "LOAD"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 0,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 1,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 2,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 3,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 4,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 5,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 6,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 7,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 8,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 9,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 10,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 11,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 12,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 13,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 14,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 15,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 16,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 17,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 18,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 19,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 20,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 21,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 22,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 23,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 24,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 25,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 26,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 27,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 28,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 29,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 30,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 31,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 32,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 33,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 34,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 35,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 36,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 37,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 38,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 39,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 40,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 41,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 42,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 43,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 44,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": 35,
+      "center_freq": 1420405000,
+      "bandwidth": 1000000,
+      "sample_rate": 6000000,
+      "integration_time": 60,
+      "spectral_resolution": 4096,
+      "tgt_idx": 45,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC"
+    }
+  ],
+  "targets": [
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 0,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Load Scan: Galactic longitude 110.0, latitude 45.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 110.0,
+        "b": 45.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 1,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 110.0, latitude 45.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 110.0,
+        "b": 45.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 2,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 105.0, latitude 50.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 105.0,
+        "b": 50.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 3,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 100.0, latitude 50.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 100.0,
+        "b": 50.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 4,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 100.0, latitude 55.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 100.0,
+        "b": 55.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 5,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 95.0, latitude 55.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 95.0,
+        "b": 55.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 6,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 90.0, latitude 60.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 90.0,
+        "b": 60.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 7,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 85.0, latitude 60.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 85.0,
+        "b": 60.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 8,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 80.0, latitude 60.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 80.0,
+        "b": 60.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 9,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 80.0, latitude 65.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 80.0,
+        "b": 65.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 10,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 85.0, latitude 65.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 85.0,
+        "b": 65.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 11,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 85.0, latitude 70.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 85.0,
+        "b": 70.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 12,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 80.0, latitude 70.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 80.0,
+        "b": 70.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 13,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 75.0, latitude 75.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 75.0,
+        "b": 75.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 14,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 80.0, latitude 75.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 80.0,
+        "b": 75.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 15,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 85.0, latitude 75.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 85.0,
+        "b": 75.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 16,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 80.0, latitude 80.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 80.0,
+        "b": 80.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 17,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 85.0, latitude 80.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 85.0,
+        "b": 80.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 18,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 90.0, latitude 80.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 90.0,
+        "b": 80.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 19,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 125.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 125.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 20,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 130.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 130.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 21,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 135.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 135.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 22,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 140.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 140.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 23,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 145.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 145.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 24,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 150.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 150.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 25,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 155.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 155.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 26,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 160.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 160.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 27,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 165.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 165.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 28,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 170.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 170.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 29,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 175.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 175.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 30,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 180.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 180.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 31,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 185.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 185.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 32,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 190.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 190.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 33,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 195.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 195.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 34,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 200.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 200.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 35,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 205.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 205.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 36,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 210.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 210.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 37,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 215.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 215.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 38,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 220.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 220.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 39,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 225.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 225.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 40,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 230.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 230.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 41,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 235.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 235.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 42,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 240.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 240.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 43,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 245.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 245.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 44,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 250.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 250.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 45,
+      "obs_id": "ODT-{{NOW}}-dish003-SkySurvey1mCov07H0600UTC",
+      "id": "Galactic longitude 255.0, latitude 85.0",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "galactic",
+        "l": 255.0,
+        "b": 85.0
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "SIDEREAL_TRACK"
+      }
+    }
+  ],
+  "user_email": "ray.brederode@skao.int",
+  "created": {
+    "_type": "datetime",
+    "value": "{{NOW}}"
+  },
+  "timeout_ms_scan": 180000,
+  "target_scans": []
+}
