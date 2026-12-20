@@ -596,7 +596,9 @@ def test_terminal_plot_and_metadata_use_observation(tmp_path, monkeypatch):
     assert terminal["observation_minus_lab_kms"] == pytest.approx(0)
     assert metadata["observation_noise"]["peak_snr"] == pytest.approx(10)
     assert metadata["observation_noise"]["noise_rms_db_relative_to_peak"] == pytest.approx(-10)
-    assert any("+51.75 km/s" in line.get_label() for line in captured)
+    assert any("+51.75 ±" in line.get_label() and "approx. 1σ statistical" in line.get_label()
+               for line in captured)
+    assert terminal["velocity_statistical_error_kms"] > 0
     assert any(line.get_color() == "red" and "Observation" in line.get_label() for line in captured)
     assert any(line.get_color() == "black" and line.get_linestyle() == "--" for line in captured)
 

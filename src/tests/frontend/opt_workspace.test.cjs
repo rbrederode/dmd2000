@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const schedule = require('../../ui/frontend_prototype/schedule.js');
 const source = fs.readFileSync(path.join(__dirname, '../../ui/frontend_prototype/opt.js'), 'utf8');
 
-async function workspace({ distributionAvailable = false, sharedProfile = null, scanStoreDir = null, overviewAvailable = true, savedPreferences = {}, perSecondAvailable = true, individualFrequencyAvailable = true, velocityAvailable = true, targetDisplay = null, legacyTargetDisplay = false, pointingAvailable = false, pointingFailure = false, pointingPending = false, animationDefault = 100, ignoredAnimationInterval = false, ignoredTerminalMethod = false } = {}) {
+async function workspace({ distributionAvailable = false, distributionFailure = false, sharedProfile = null, scanStoreDir = null, overviewAvailable = true, savedPreferences = {}, perSecondAvailable = true, individualFrequencyAvailable = true, velocityAvailable = true, targetDisplay = null, legacyTargetDisplay = false, pointingAvailable = false, pointingFailure = false, pointingPending = false, animationDefault = 100, ignoredAnimationInterval = false, ignoredTerminalMethod = false } = {}) {
   const elements = new Map();
   const timers = new Map();
   let nextTimer = 0;
@@ -94,7 +94,11 @@ async function workspace({ distributionAvailable = false, sharedProfile = null, 
           target_scans: [{tgt_idx: 1, scans: [{tgt_idx: 1, freq_scan: 0, scan_iter: 0,
             scan_type: {value: 'SKY'}, status: {value: 'COMPLETE'}, dig_id: 'dig003', center_freq: 1420e6, duration: 60}]}] } };
       }
-      else if (url.endsWith('/distribution')) data = {id: 'distribution-job'};
+      else if (url.endsWith('/distribution')) {
+        if (distributionFailure && body.options.b_step === 40) return {ok:false, status:400,
+          json:async () => ({error:'Cell height must be positive, finite and divide 180 degrees exactly. Try 30° × 30° or 45° × 45° cells. The displayed map has not changed.'})};
+        data = {id: 'distribution-job'};
+      }
       else if (url.endsWith('/jobs/distribution-job')) {
         const request = [...calls].reverse().find(call => call.url.endsWith('/distribution')).body;
         const result = JSON.parse(JSON.stringify(completedResult));
@@ -1223,6 +1227,31 @@ test('SNR Distribution stays visible and redraws cached measurements with separa
 });
 
 
+test('rejected 40 by 40 distribution update shows the error beside the retained map and allows retry', async () => {
+  const app = await workspace({distributionAvailable:true, distributionFailure:true});
+  await app.select(); await app.element('process').listeners.click[0](); await new Promise(setImmediate);
+  app.tabs.distribution.listeners.click[0]();
+  const previousImage = app.element('distribution-image').src;
+  app.element('distribution-width').value = 40;
+  app.element('distribution-height').value = 40;
+  await app.element('distribution-update').listeners.click[0](); await new Promise(setImmediate);
+  assert.equal(app.element('distribution-error').hidden, false);
+  assert.match(app.element('distribution-error').textContent, /Cell height.*divide 180.*map has not changed/);
+  assert.equal(app.element('distribution-image').src, previousImage);
+  assert.equal(app.element('distribution-update').disabled, false);
+  app.tabs.velocity.listeners.click[0]();
+  assert.equal(app.element('distribution-error').hidden, true);
+  app.tabs.distribution.listeners.click[0]();
+  assert.equal(app.element('distribution-error').hidden, false);
+  app.element('distribution-width').value = 45;
+  app.element('distribution-height').value = 45;
+  await app.element('distribution-update').listeners.click[0](); await new Promise(setImmediate);
+  assert.equal(app.element('distribution-error').hidden, true);
+  assert.equal(Number(app.element('distribution-height').value), 45);
+  assert.match(app.element('distribution-image').src, /distribution-job/);
+});
+
+
 test('distribution dots cycle overlapping measurements and show existing individual spectra without jobs', async () => {
   const app = await workspace({distributionAvailable:true});
   await app.select(); await app.element('process').listeners.click[0](); await new Promise(setImmediate);
@@ -1279,7 +1308,7 @@ test('plot help explains the settings for every tab without requesting processin
   for (const [view, title, content] of [
     ['distribution', 'SNR Distribution', ['Cell width', 'Cell shape', 'Upper SNR', 'Download CSV', 'Preview']],
     ['frequency', 'Frequency', ['All SKY aggregates', 'Baseline', 'maximum']],
-    ['velocity', 'Velocity', ['LAB survey', 'Sweep LAB', 'Terminal velocity']],
+    ['velocity', 'Velocity', ['LAB survey', 'Sweep LAB', 'Terminal velocity', 'Threshold edge', 'Connected edge', 'Erfc wing fit', '3 consecutive channels', '3 km/s', 'median absolute deviation', 'formal fit error', 'gap limited']],
     ['timeline', 'Total Power', ['Resolution', 'Show mean']],
     ['lv', 'L–V Diagram', ['Contour smoothing', 'Contour levels']],
     ['pointing', 'Pointing', ['Frame interval', 'Generate Animation']],

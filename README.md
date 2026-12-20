@@ -69,6 +69,8 @@ wrappers configure the Python path automatically.
 
 - [Observation Processing Tool (OPT): usage, baseline subtraction, and longitude–velocity plots](docs/opt.md)
 
+- [Terminal velocity: Threshold edge, Connected edge and Erfc wing fit](docs/terminal_velocity.md)
+
 - [Authenticated local console and OPT workspace served by WEB](src/ui/frontend_prototype/README.md)
 
 - [Web application: TCP configuration updates, commands, observation catalogue and authentication](docs/web_api.md)

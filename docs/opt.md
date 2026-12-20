@@ -29,6 +29,12 @@ See the [frontend workspace guide](../src/ui/frontend_prototype/README.md) for
 configuration, controls and current limitations. The terminal workflow below
 remains available and retains its existing interactive prompts.
 
+For the Velocity tab's **Terminal velocity** dropdown, see
+[Terminal velocity and emission-edge methods](terminal_velocity.md). It explains
+Threshold edge, Connected edge and Erfc wing fit, including noise estimation,
+worked crossing examples, fit errors and coverage limits. The plot's **?** help
+also describes each method.
+
 ## Run OPT
 
 Install the repository dependencies and activate your Python environment.
@@ -234,7 +240,10 @@ The frontend always shows the **SNR Distribution** tab. Observations without sui
 or change the cell dimensions and click **Update map** to redraw from the exported
 measurements. This launches a server worker but does not replay scans, fit
 baselines or recalculate SNR. Cell dimensions must divide 360 degrees (longitude)
-and 180 degrees (latitude), respectively. Cell height is a map-cell parameter,
+and 180 degrees (latitude), respectively. For example, 30° × 30° and 45° × 45°
+are valid; 40° × 40° is rejected because 40 does not divide 180. A rejected
+update shows an error beside the map controls and retains the previous map.
+Cell height is a map-cell parameter,
 not beam smoothing. Unobserved cells remain blank; repeated hits in the same cell
 are coloured by their unweighted arithmetic mean SNR in linear units.
 

@@ -223,6 +223,69 @@ def compare_spectra(velocity, corrected, reference_velocity, temperature, vmin, 
 
 
 
+def edge_statistical_uncertainty(velocity, power, crossing_index, crossing, noise_scatter,
+                                 vmin, vmax):
+    """Local noise/slope estimate; inputs are sorted and crossing_index is the left bracket.
+
+    Fit original channels within a local velocity window, never crossing gaps or bounds.
+    This diagnostic does not change the detected crossing or its selection.
+    """
+    result = dict(velocity_statistical_error_kms=None, uncertainty_method="local_noise_over_slope",
+                  uncertainty_status="insufficient_local_channels", uncertainty_noise_scatter=None,
+                  edge_slope=None, edge_slope_error=None, edge_fit_range_kms=None,
+                  edge_fit_channels=0)
+    if noise_scatter is None or not np.isfinite(noise_scatter) or noise_scatter <= 0:
+        result["uncertainty_status"] = "invalid_noise"
+        return result
+    result["uncertainty_noise_scatter"] = float(noise_scatter)
+    v, y = np.asarray(velocity), np.asarray(power)
+    spacing = np.diff(v[np.isfinite(v)])
+    spacing = spacing[spacing > 0]
+    if not len(spacing):
+        return result
+    step = float(np.median(spacing))
+    max_gap = 1.5 * step
+    half_width = max(3., 3.5 * step)
+    valid = np.isfinite(v) & np.isfinite(y) & (v > 0) & (v >= vmin) & (v <= vmax)
+    left, right = crossing_index, crossing_index + 1
+    if not (valid[left] and valid[right]) or not 0 < v[right] - v[left] <= max_gap:
+        return result
+    while (left > 0 and valid[left-1] and crossing - v[left-1] <= half_width
+           and 0 < v[left] - v[left-1] <= max_gap):
+        left -= 1
+    while (right+1 < len(v) and valid[right+1] and v[right+1] - crossing <= half_width
+           and 0 < v[right+1] - v[right] <= max_gap):
+        right += 1
+    x, samples = v[left:right+1], y[left:right+1]
+    result.update(edge_fit_range_kms=[float(x[0]), float(x[-1])], edge_fit_channels=len(x))
+    if len(x) < 5 or np.count_nonzero(x <= crossing) < 2 or np.count_nonzero(x > crossing) < 2:
+        return result
+    centred = x - x.mean()
+    sxx = float(centred @ centred)
+    slope = float(centred @ (samples - samples.mean()) / sxx)
+    residual = samples - (samples.mean() + slope * centred)
+    scatter = max(float(noise_scatter), float(np.sqrt(residual @ residual / (len(x)-2))))
+    slope_error = scatter / np.sqrt(sxx)
+    result.update(edge_slope=slope, edge_slope_error=float(slope_error))
+    if not np.isfinite(slope) or slope >= -2 * slope_error:
+        result["uncertainty_status"] = "unconstrained_falling_slope"
+        return result
+    error = float(noise_scatter / abs(slope))
+    if not np.isfinite(error) or error <= 0:
+        result["uncertainty_status"] = "invalid_uncertainty"
+        return result
+    result.update(velocity_statistical_error_kms=error, uncertainty_status="estimated")
+    return result
+
+
+def edge_uncertainty_label(measurement):
+    """Human-readable statistical error for plots, including legacy measurements."""
+    error = measurement.get("velocity_statistical_error_kms")
+    if error is not None:
+        return f" ± {error:.2f} km/s (approx. 1σ statistical)"
+    return " km/s (statistical uncertainty unavailable)"
+
+
 def estimate_terminal_velocity(velocity, brightness, vmin, vmax, noise_ranges=None,
                                sigma=3., min_channels=3, *, noise_estimator="median_mad",
                                window_frac=.2, smooth_window=10, noise_selection="qa_peak_exclusion"):
@@ -275,6 +338,8 @@ def estimate_terminal_velocity(velocity, brightness, vmin, vmax, noise_ranges=No
         fraction = (brightness[index] - threshold) / (brightness[index] - brightness[following])
         crossing = velocity[index] + fraction * (velocity[following] - velocity[index])
         result.update(status="detected", velocity_lsr_kms=float(crossing))
+        result.update(edge_statistical_uncertainty(velocity, brightness, index, crossing,
+                                                  noise['noise_rms_k'], vmin, vmax))
     return result
 
 
@@ -367,6 +432,13 @@ def estimate_connected_terminal_velocity(velocity, brightness, vmin, vmax, noise
                               last_above_threshold_velocity_kms=float(v[before]),
                               return_below_threshold_channels=int(count),
                               return_confirmed_width_kms=float(width))
+                # A shared detection threshold must not substitute another spectrum's noise.
+                own_noise = (noise if threshold_reference is None else
+                             estimate_profile_noise(v, t, vmin, vmax, noise_ranges, sigma,
+                                 noise_estimator=noise_estimator, window_frac=window_frac,
+                                 smooth_window=smooth_window, noise_selection=noise_selection))
+                result.update(edge_statistical_uncertainty(v, t, before, crossing,
+                                                          own_noise['noise_rms_k'], vmin, vmax))
                 return result
     result.update(status="edge_limited", last_above_threshold_velocity_kms=float(v[last_above]))
     return result
@@ -812,9 +884,9 @@ def plot_result(result, args, context, observation=None):
             if estimate["status"] == "detected":
                 terminal_v = estimate["velocity_lsr_kms"]
                 ax.axvline(terminal_v, color=colour, linestyle="-.",
-                           label=f"{'Main-wing detection edge' if connected else 'Terminal velocity'} ({source}): {terminal_v:+.2f} km/s")
+                           label=f"{'Main-wing detection edge' if connected else 'Terminal velocity'} ({source}): {terminal_v:+.2f}{edge_uncertainty_label(estimate)}")
                 ax.plot(terminal_v, estimate["threshold_k"], "o", color=colour)
-                print(f"Terminal LSR velocity ({source}): {terminal_v:+.3f} km/s; noise scatter={estimate['noise_rms_k']:.4f} K; threshold={estimate['threshold_k']:.4f} K")
+                print(f"Terminal LSR velocity ({source}): {terminal_v:+.3f}{edge_uncertainty_label(estimate)}; noise scatter={estimate['noise_rms_k']:.4f} K; threshold={estimate['threshold_k']:.4f} K")
             else:
                 reason = estimate["status"].replace("_", " ")
                 if estimate["status"] in ("edge_limited", "gap_limited"):

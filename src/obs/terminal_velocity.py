@@ -36,15 +36,22 @@ def annotate_terminal_velocity(axis, measurement, *, amplitude_scale=1.):
     status = measurement['status']
     value = measurement.get('velocity_lsr_kms')
     if value is not None and status in ('detected', 'fitted'):
-        text = f"Terminal velocity ({method}): {value:+.2f} km/s LSRK"
+        text = f"Terminal velocity ({method}): {value:+.2f}"
         if status == 'fitted':
             from sdk.util.lab_profiler import erfc_edge
-            text += f" ± {measurement['velocity_formal_error_kms']:.2f} (formal)"
+            text += f" ± {measurement['velocity_formal_error_kms']:.2f} km/s LSRK (formal)"
             sample = np.linspace(*measurement['sampled_range_kms'], 300)
             axis.plot(sample, amplitude_scale * erfc_edge(sample, measurement['baseline'],
                       measurement['amplitude'], value, measurement['width_kms']),
                       color='tab:green', linewidth=1.5, label='Erfc wing fit')
-        axis.axvline(value, color='tab:green', linestyle=':', label=f'Terminal velocity: {value:+.2f} km/s')
+        else:
+            from sdk.util.lab_profiler import edge_uncertainty_label
+            text += edge_uncertainty_label(measurement) + " · LSRK"
+        # Keep the result in the legend once, with the qualifier on a second line.
+        text = text.replace(' (approx.', '\n(approx.').replace(' (statistical', '\n(statistical')
+        text = text.replace(' (formal)', '\n(formal)')
+        axis.axvline(value, color='tab:green', linestyle=':', label=text)
+        return
     else:
         text = f"Terminal velocity ({method}): {status.replace('_', ' ')}"
         bound = measurement.get('last_above_threshold_velocity_kms')

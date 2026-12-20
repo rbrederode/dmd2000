@@ -24,7 +24,11 @@ def validate_options(options):
     if column not in ('velocity_snr', 'frequency_snr'):
         raise ValueError('Choose velocity_snr or frequency_snr')
     width, height = float(options.get('l_step', 15)), float(options.get('b_step', 15))
-    _validate_steps(width, height)
+    try:
+        _validate_steps(width, height)
+    except ValueError as error:
+        message = str(error).replace('l_step', 'Cell width').replace('b_step', 'Cell height')
+        raise ValueError(f'{message}. Try 30° × 30° or 45° × 45° cells. The displayed map has not changed.') from error
     stretch = options.get('stretch', 'log')
     if stretch not in ('linear', 'asinh', 'log'):
         raise ValueError('Choose a linear, asinh or log colour stretch')

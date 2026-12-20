@@ -347,3 +347,13 @@ def test_original_measurement_dots_and_click_coordinates_match_saved_png(tmp_pat
     first['velocity_metrics'] = None
     export_distribution(result, tmp_path)
     assert [point['aggregate_id'] for point in result['distribution']['points']] == ['aggregate-two']
+
+
+def test_40_by_40_cells_explain_invalid_height_and_valid_alternatives():
+    from ui.opt_distribution import validate_options
+    with pytest.raises(ValueError, match='Cell height.*divide 180.*30° × 30°.*map has not changed'):
+        validate_options(dict(l_step=40, b_step=40))
+    assert validate_options(dict(l_step=40, b_step=30))['l_step'] == 40
+    for step in (30, 45):
+        options = validate_options(dict(l_step=step, b_step=step))
+        assert options['l_step'] == options['b_step'] == step

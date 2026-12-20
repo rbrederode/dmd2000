@@ -32,7 +32,11 @@
       frequency_max_mhz: $("fmax").value.trim() ? Number($("fmax").value) : null, contour_smoothing: Number($("smoothing").value),
       contours: text ? text.split(/[,\s]+/).map(Number) : null };
   }
-  function error(message = "") { $("error").textContent = message; $("error").hidden = !message; }
+  function error(message = "") {
+    $("error").textContent = message; $("error").hidden = !message;
+    $("distribution-error").textContent = state.view === "distribution" ? message : "";
+    $("distribution-error").hidden = !$("distribution-error").textContent;
+  }
   function setConnected(connected) {
     const changed = state.connected !== connected;
     state.connected = connected;
@@ -371,7 +375,12 @@
     velocity: ["Velocity", [...sharedSpectrumHelp,
       ["LAB survey and Beam FWHM [°]", "Compare an individual spectrum with the LAB HI survey, using the specified Gaussian beam width. LAB comparison is available for individual SKY aggregates with suitable sky coordinates."],
       ["Sweep LAB coordinates", "Search offsets in Galactic longitude and latitude around the target. Each minimum, maximum and positive step is in degrees. Find best fit compares the candidates; a fit on the search boundary may need a wider sweep."],
-      ["Terminal velocity", "No method leaves terminal velocity unmeasured. Threshold edge and Connected edge use the pipeline QA noise policy; Erfc wing fit fits the falling wing. Measurements apply to the individual spectrum within its selected velocity limits."]
+      ["Terminal velocity: scope", "Clear All SKY aggregates to measure one spectrum. No method leaves it unmeasured. All methods use the observation after the applied baseline correction and search the positive LSRK part of the selected velocity range. LAB comparison does not supply the measured edge. Changing the method updates the plot from cached spectra."],
+      ["Threshold edge", "Finds the highest-velocity group of at least 3 consecutive channels above the noise level + 3 × noise scatter. It reports where the last channel of that group falls back through this threshold, using straight-line interpolation to the next channel. One- or two-channel spikes are rejected, but a separate group of 3 or more channels at higher velocity can set the result. This is a noise crossing, so changing noise, baseline or velocity limits can move it."],
+      ["Connected edge", "Uses the same threshold, but starts at the strongest supported positive-velocity emission, located with a smoothed guide. It follows the original channels toward higher velocity, bridging brief dips. A return is confirmed only after at least 3 consecutive channels at or below threshold spanning at least 3 km/s. The reported edge is the interpolated crossing at the start of that return. It stops there, ignoring later detached emission."],
+      ["Noise level and threshold", "Threshold and Connected inherit the aggregate's pipeline QA noise settings. A smoothed peak locates an exclusion window; original usable channels outside it, within the selected velocity range (including negative velocities), estimate the noise. Defaults exclude about 20% of channels around the peak and use a median level with scatter = 1.4826 × median absolute deviation (MAD). The threshold is level + 3 × scatter. Broad emission outside the exclusion window can bias it; the blue median-baseline line is not the threshold."],
+      ["Erfc wing fit", "Automatically selects a strong positive emission's falling wing using a smoothed guide, then fits the original channels with a complementary error-function step. The reported velocity is the fitted halfway point between the upper and lower levels, not a 3-scatter crossing. It fits its own baseline, amplitude and width rather than using the QA threshold. At least 12 usable channels and a constrained falling edge are required. The displayed ± error is a formal fit error; it excludes baseline, beam and model uncertainty."],
+      ["Reading the edge result", "A green dotted line marks a detected or fitted velocity; Erfc also shows the fitted curve. Threshold and Connected show ± an approximate 1σ statistical uncertainty from noise scatter divided by a local falling slope fitted to original channels within ±max(3 km/s, 3.5 channel spacings) of the crossing. It excludes threshold, baseline and component-selection uncertainty. Insufficient nearby channels or a poorly constrained slope give “statistical uncertainty unavailable”. Edge limited means the selected range ends before a crossing or sustained return is established; gap limited means missing or flagged channels interrupt the search. These show the last supported channel rather than a measured terminal velocity. Widen the range or inspect the gap. A fitted midpoint and a noise crossing can differ even on the same spectrum; neither alone establishes a physical Galactic tangent-point velocity."]
     ]],
     timeline: ["Total Power", [
       ["Resolution", "Per second shows the total power for each one-second spectrum. Per scan shows one value for each physical scan."],
@@ -405,6 +414,7 @@
     const available = !!state.result?.distribution;
     $("distribution-tab").hidden = false;
     $("distribution-controls").hidden = state.view !== "distribution" || !available;
+    $("distribution-error").hidden = state.view !== "distribution" || !$("distribution-error").textContent;
     const locked = state.busy || !state.connected || window.DmdSession?.can_edit === false;
     for (const id of ["distribution-snr", "distribution-width", "distribution-height", "distribution-stretch", "distribution-shape", "distribution-max", "distribution-update"]) $(id).disabled = locked;
     $("distribution-csv").hidden = !available;

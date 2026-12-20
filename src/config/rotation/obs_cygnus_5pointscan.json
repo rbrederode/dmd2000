@@ -30,9 +30,9 @@
       "feed_type": {
         "_type": "enum.IntEnum",
         "instance": "Feed",
-        "value": "LOAD"
+        "value": "H3T_1420"
       },
-      "gain": 43,
+      "gain": "AUTO1",
       "center_freq": 1430000000,
       "bandwidth": 1000000,
       "sample_rate": 2048000,
@@ -46,9 +46,9 @@
       "feed_type": {
         "_type": "enum.IntEnum",
         "instance": "Feed",
-        "value": "H3T_1420"
+        "value": "LOAD"
       },
-      "gain": 43,
+      "gain": "AUTO1",
       "center_freq": 1430000000,
       "bandwidth": 1000000,
       "sample_rate": 2048000,
@@ -64,7 +64,23 @@
         "instance": "Feed",
         "value": "H3T_1420"
       },
-      "gain": 43,
+      "gain": "AUTO1",
+      "center_freq": 1430000000,
+      "bandwidth": 1000000,
+      "sample_rate": 2048000,
+      "integration_time": 120,
+      "spectral_resolution": 4096,
+      "tgt_idx": 2,
+      "obs_id": "ODT-{{NOW}}-dish003-Cygnus5m"
+    },
+    {
+      "_type": "TargetConfig",
+      "feed_type": {
+        "_type": "enum.IntEnum",
+        "instance": "Feed",
+        "value": "H3T_1420"
+      },
+      "gain": "AUTO1",
       "center_freq": 1430000000,
       "bandwidth": 1000000,
       "sample_rate": 2048000,
@@ -114,12 +130,33 @@
       "scan": {
         "_type": "FivePointScan",
         "offset": 0.0,
-        "direction": null
+        "direction": "C"
       }
     },
     {
       "_type": "TargetModel",
       "tgt_idx": 2,
+      "obs_id": "ODT-{{NOW}}-dish003-Cygnus5m",
+      "sky_coord": {
+        "_type": "SkyCoord",
+        "frame": "icrs",
+        "ra": 299.8682,
+        "dec": 40.7339
+      },
+      "pointing": {
+        "_type": "enum.IntEnum",
+        "instance": "PointingType",
+        "value": "FIVE_POINT_SCAN"
+      },
+      "scan": {
+        "_type": "FivePointScan",
+        "offset": 2.0,
+        "direction": null
+      }
+    },
+    {
+      "_type": "TargetModel",
+      "tgt_idx": 3,
       "obs_id": "ODT-{{NOW}}-dish003-Cygnus5m",
       "sky_coord": {
         "_type": "SkyCoord",
