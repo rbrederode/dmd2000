@@ -39,17 +39,47 @@ in the reservation form when ready. The accepted wrappers are a single
 array. Use a separate booking for each observation.
 
 OST uses the existing observation designer's supported target modes and validation.
-The definition's dish must match the booking (or be unassigned). OST recalculates
-planned integration time and includes the designer's setup allowance of five
-minutes per expanded target. The resulting duration must fit within the booking.
-This is a planning estimate, not a guarantee of visibility, weather, hardware
-availability, or exact execution duration.
+The definition's dish must match the booking or be unassigned. After you select
+a file, the dialog estimates integration, slewing and other overheads. Changing
+the dish or UTC interval recalculates the margin. Saving repeats the calculation
+and rejects overruns with the amount of extra time needed.
+
+The designer and OST use the same timing model. The designer starts at the
+current UTC time and OST starts at the booked time.
+
+- Count all integrations, including LOAD, frequency coverage and scan rounding.
+- Assume an initial position at stow. For a moving dish, use the selected
+  profile's `driver_config.rotation_speed` in degrees per second (MD01 default
+  1.5). Both axes move together, so the larger encoder displacement determines
+  travel time, rounded up to whole seconds. Fixed DRIFT dishes have no slew.
+- Recalculate each target's start and end positions as travel times change.
+  Include offset sweep endpoints and individual five-point positions. Apply
+  MD01 travel limits and the configured short-way flip policy.
+- Allow 10 seconds at startup, 10 seconds per feed change and 5 seconds to
+  settle after each move. LOAD can overlap acquisition, so only travel and
+  settling beyond the LOAD integration extend the timeline. Add the configured
+  `lead_seconds` once per sky offset sweep.
+
+The calculation uses saved configuration without contacting the controller.
+Actual starting position, acceleration, tracking and hardware delays can change
+the duration. Mount-limit warnings check endpoints only and are advisory.
+Check visibility separately before observing.
 
 The database retains the uploaded definition and a validated, normalized snapshot.
+Reservation details show the original upload filename above **Replace definition**.
+Older bookings without a recorded filename show the definition title instead.
+Replacing the file updates the name. Removing the definition clears it.
 Relative times and NOW tokens are interpreted against the booked start time.
-The snapshot receives a unique `OST-<booking-id>` observation ID, fresh execution
-state, and the booked interval. Rescheduling regenerates the snapshot against the
-new interval. Editing the source file later does not change a saved booking.
+New snapshots use the scheduled UTC start, dish ID and eight characters of the
+booking UUID, for example `OST-2026-12-20T190000Z-dish001-78072f0f`. OST uses
+the first eight characters unless that ID is taken, then tries the next group.
+Changing the start time or dish updates a pending observation's descriptive ID.
+The full booking UUID stays the same for navigation and history. Existing
+`OST-<booking-id>` IDs retain their original form. JSON downloads use the
+observation ID as the filename.
+
+Rescheduling regenerates the snapshot with fresh execution state and the new
+interval. Editing the source file later does not change a saved booking.
 The details form can download the normalized snapshot or remove its assignment.
 Maintenance reservations cannot have attached observations.
 
@@ -94,12 +124,16 @@ definitions and immutable history entries retain the previous revisions' content
 Keep the database on a local writable filesystem. Back it up using SQLite's backup
 API or copy it while both WEB and TM are stopped. No database contents are committed to Git.
 
-Expired reservations are retained as booked/cancelled records. The UI labels a
-past booking **Window ended · execution unconfirmed**; it does not invent an OET
-execution outcome. TM records missed or interrupted observations in their normal
-observation metadata files. The Schedule view continues to show reservations;
-the Executions/Results views show execution information. Notifications and
-temporary reservation holds remain future work.
+The weekly reservation list and details show **COMPLETE**, **ABORTED** or
+**FAULT** when the selected profile's observation archive confirms the outcome.
+Refresh the schedule to pick up newly saved results. WEB matches the observation
+ID, dish and booking ID when present, including older OST observation IDs.
+Expired observation bookings without a confirmed result show **Window ended ·
+execution unconfirmed**. Cancelled reservations retain their cancellation label.
+
+The calendar and booking detail APIs expose confirmed outcomes as
+`execution_status`. The reservation's `status` and resource availability are
+unchanged. TM continues to store execution outcomes in observation metadata.
 
 ## TM execution integration
 
@@ -144,7 +178,9 @@ Immediately before START, TM requires ready dish-manager, digitiser and SDP
 connections, a successful database transaction, the latest booking revision and
 resource assignments, and no competing active reservation. It inserts a permanent
 admission receipt into `ost_claims`. The table records `obs_id`, booking ID/revision,
-TM-instance owner, resource IDs, admission time and deadline. Its unique keys
+TM-instance owner, resource IDs, admission time, deadline and optional release
+time. Existing databases gain the nullable `released_at` column automatically.
+Its unique keys
 prevent two TM instances or repeated polls from admitting the same observation.
 It does **not** contain observation progress, scan results or execution outcomes.
 
@@ -155,13 +191,18 @@ persists workflow progress. On startup it uses the profile LaunchConfig's
 known, admission/recovery waits rather than guessing an archive location. Keep
 the archive directory consistent for an operational environment across restarts.
 
-Completed metadata prevents replay. Claims without a confirmed completed outcome
-are treated conservatively: interrupted scheduled work is restored for abort and
-cleanup when services are ready, with an explanatory metadata error. A missing or
-invalid metadata file never authorizes automatic replay. Unresolved manual claims
-are reported for operator review. A previous TM's claims also fence the associated
-resources until their admitted deadlines. This is restart protection, not a
-multi-coordinator hardware control system; run one live TM per observatory.
+After saving completed, aborted or faulted metadata, TM marks the resource
+hold released. Startup and periodic reconciliation retry failed releases and
+check older holds against the archive. The receipt remains to prevent replay.
+New owner IDs include a local PID so a different running TM process keeps its
+hold. Older UUID-only receipts rely on archived metadata. Run one live TM per
+observatory and keep SQLite local.
+
+Interrupted work is restored for abort and cleanup when services are ready.
+Missing, invalid or mismatched metadata leaves unresolved holds in place until
+the deadline or successful reconciliation. Conflict messages identify the
+blocking observation, dish, digitiser and expiry time. An operator restart
+must reacquire the hold within the original deadline after checking conflicts.
 
 A late start is allowed while usable allocated time remains, even if the complete
 plan no longer fits. TM establishes a hard software deadline **five seconds before**
@@ -198,6 +239,7 @@ and CSRF protection. Direct API clients use WEB's existing token/HMAC authentica
 |---|---|---|
 | GET | `/api/ost/settings` | Environment, UTC horizon, selected profile and dish summaries |
 | GET | `/api/ost/calendar?start=…&end=…&dsh_id=…` | Hourly availability and reservations; maximum range 42 days |
+| POST | `/api/ost/estimate` | Send `observation`, `dsh_id`, `start` and `end` for a timing breakdown in seconds and a signed margin. No reservation is created. |
 | POST | `/api/ost/bookings` | Create an observation booking or maintenance exclusion |
 | GET | `/api/ost/bookings/<id>` | Details, original definition, snapshot, and change history |
 | PATCH | `/api/ost/bookings/<id>` | Edit future reservations; requires integer `revision` |
@@ -206,7 +248,9 @@ and CSRF protection. Direct API clients use WEB's existing token/HMAC authentica
 Creation accepts `title`, `dsh_id`, `start`, `end`, optional `type` (`BOOKING` or
 `MAINTENANCE`), and optional `observation`. Times must include a timezone and are
 normalized to UTC. PATCH accepts the same fields plus `revision`; omit
-`observation` to retain it or pass `null` to remove it. The console sends
+`observation` to retain it or pass `null` to remove it. With an attached
+`observation`, include the optional `source_filename` to record the original
+filename without a directory path. The console sends
 `X-Config-Profile` to detect a profile change during editing. Direct clients can
 do the same and can identify their audit actor with `X-OST-Actor` (default `api`).
 The private console sets that actor from the authenticated session, replacing any

@@ -1457,6 +1457,12 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 .ost-dialog-actions { justify-content:flex-end; flex-wrap:wrap; margin:20px 0; }
 #ost-message.is-error, #ost-form-message.is-error, #schedule-sync.is-error { color:var(--danger); }
 #ost-form-message:empty { display:none; }
+#ost-definition { overflow-wrap:anywhere; }
+#ost-estimate { padding:12px 16px; border:1px solid currentColor; border-radius:8px; margin-bottom:12px; }
+#ost-estimate dl { display:grid; grid-template-columns:1fr auto; gap:6px; margin:10px 0; }
+#ost-estimate dd { margin:0; font-variant-numeric:tabular-nums; }
+#ost-estimate .is-error { color:var(--danger); }
+#ost-estimate p { margin:8px 0 0; }
 .ost-dialog details { border-top:1px solid var(--border); padding-top:14px; font-size:.875rem; }
 .ost-dialog li { margin:8px 0; }
 @media (max-width:640px) {

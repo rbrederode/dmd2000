@@ -43,6 +43,9 @@ class OffsetScan(BaseModel):
         The target centre is recalculated as it moves; the required dish-axis
         motion combines tracking the target with traversing this offset.
 
+        lead_seconds is the preparation time before the shared UTC
+        start of dish motion and sky sampling, applied once per sweep.
+
         Angle is the position angle of the scan in the tangent plane 
             0°  - North-South scan
             90° - West-East scan
@@ -62,6 +65,7 @@ class OffsetScan(BaseModel):
         "rate": And(float, lambda v: isinstance(v, float)),                                 # Signed scan rate relative to target centre in degrees per second
         "angle": And(float, lambda v: isinstance(v, float)),                                # Angle in degrees for offset scans or five-point scans (e.g. 0.0 degree)
         "start": Or(None, And(datetime, lambda v: v is None or isinstance(v, datetime))),   # Scan start date and time
+        "lead_seconds": And(float, math.isfinite, lambda v: v > 0),
         "wait_for_start": bool,  # Hold at the initial offset until explicitly armed by TM
     })
 
@@ -69,7 +73,7 @@ class OffsetScan(BaseModel):
 
         # JSON whole numbers (e.g. -6 degrees or 90 degrees) arrive as ints.
         # Preserve their signed values while satisfying the float-valued model.
-        for key in ('offset', 'rate', 'angle'):
+        for key in ('offset', 'rate', 'angle', 'lead_seconds'):
             if type(kwargs.get(key)) is int:
                 kwargs[key] = float(kwargs[key])
 
@@ -80,6 +84,7 @@ class OffsetScan(BaseModel):
             "rate": 1.0,                            # Signed scan rate relative to target centre in degrees per second
             "angle": 0.0,                           # Angle in degrees for offset scans or five-point scans (e.g. 0.0 degree)
             "start": None,                          # Scan start date and time
+            "lead_seconds": 5.0,
             "wait_for_start": False,
         }
 

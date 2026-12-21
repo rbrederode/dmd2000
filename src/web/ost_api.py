@@ -6,13 +6,41 @@ import sqlite3
 from flask import Blueprint, current_app, jsonify, request
 from werkzeug.exceptions import HTTPException
 
-from obs.ost import OSTStore, OSTError
+from obs.ost import OSTStore, OSTError, utc
 from web.profile_store import ProfileStoreError
 
 logger = logging.getLogger(__name__)
 
 
-def register_ost(app, authenticate, profile_directory):
+def attach_execution_status(reservations, directory):
+    """Join saved results to reservations without altering booking or availability state."""
+    from obs.catalogue import list_observations
+
+    bookings = {row['observation_id']: row for row in reservations
+                if row['status'] == 'BOOKED' and row['type'] == 'BOOKING' and row['observation_id']}
+    if not bookings or not directory:
+        return
+    catalogue = list_observations(directory, bookings=bookings)
+    if catalogue.status != 'success':
+        return
+    # As in Executions, prefer the most recently updated copy in the archive.
+    newest = {}
+    for entry in catalogue.payload['observations']:
+        if entry.get('error'):
+            continue
+        key = entry['id']
+        if key not in newest or int(entry['revision']) > int(newest[key]['revision']):
+            newest[key] = entry
+    for key, entry in newest.items():
+        if entry['completed']:
+            bookings[key]['execution_status'] = 'COMPLETE'
+        elif entry['state'] in ('ABORTED', 6):
+            bookings[key]['execution_status'] = 'ABORTED'
+        elif entry['state'] in ('FAULT', 9):
+            bookings[key]['execution_status'] = 'FAULT'
+
+
+def register_ost(app, authenticate, profile_directory, scan_store_directory):
     api = Blueprint('ost', __name__, url_prefix='/api/ost')
 
     def store():
@@ -73,7 +101,20 @@ def register_ost(app, authenticate, profile_directory):
             raise OSTError('Use start, end and optional dsh_id')
         profile, values = dishes()
         result = store().calendar(request.args.get('start'), request.args.get('end'), values, request.args.get('dsh_id'))
+        attach_execution_status(result['reservations'], scan_store_directory())
         return success(dict(result, profile=profile))
+
+    @api.post('/estimate')
+    def estimate():
+        body = request.get_json()
+        if not isinstance(body, dict) or set(body) != {'observation', 'dsh_id', 'start', 'end'}:
+            raise OSTError('Supply an observation, dish, start and end')
+        _, values = dishes()
+        dish = next((d for d in values if d['dsh_id'] == body['dsh_id']), None)
+        if dish is None:
+            raise OSTError('Choose a dish in the current configuration profile')
+        _, timing = OSTStore.plan(body['observation'], dish, utc(body['start']), utc(body['end']))
+        return success(timing, 'Observation duration estimated')
 
     @api.post('/bookings')
     def create():
@@ -83,7 +124,9 @@ def register_ost(app, authenticate, profile_directory):
     @api.route('/bookings/<identifier>', methods=['GET', 'PATCH'])
     def booking(identifier):
         if request.method == 'GET':
-            return success({'booking': store().get(identifier)})
+            record = store().get(identifier)
+            attach_execution_status([record], scan_store_directory())
+            return success({'booking': record})
         _, values = dishes()
         return success({'booking': store().save(request.get_json(), values, actor(), identifier)}, 'Reservation updated')
 

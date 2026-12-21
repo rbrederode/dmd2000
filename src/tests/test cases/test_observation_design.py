@@ -29,7 +29,7 @@ def design(*targets):
 def test_all_modes_expand_roundtrip_and_schedule_now():
     entries = [target(), target('NON_SIDEREAL_TRACK', 'solar'), target('OFFSET_SCAN', 'solar'),
                target('FIVE_POINT_SCAN'), target('DRIFT_SCAN', 'altaz'), target(source='galactic')]
-    raw = designer.build_observation(design(*entries), [DISH], NOW)
+    raw, timing = designer.plan_observation(design(*entries), [DISH], NOW)
     obs = ObsList.from_data(raw, now=NOW).obs_list[0]
     assert obs.title == 'Pointing test' and obs.description == 'Compare peaks on each sweep'
     assert obs.scheduling_block_start == NOW
@@ -39,9 +39,13 @@ def test_all_modes_expand_roundtrip_and_schedule_now():
     assert obs.targets[1].id == 'Sun'
     assert obs.targets[2].scan.start is None
     assert obs.targets[2].scan.rate == .2
+    assert obs.targets[2].scan.lead_seconds == 5.0
     assert obs.targets[8].altaz == {'alt':16.27, 'az':201.7}
     assert obs.targets[9].sky_coord.frame.name == 'galactic'
-    assert (obs.scheduling_block_end - NOW).total_seconds() == 600 + 3000
+    assert timing['integration'] == 600
+    assert timing['slew'] == obs.estimated_slewing_time > 0
+    assert (obs.scheduling_block_end - NOW).total_seconds() == timing['total']
+    assert timing['total'] == 600 + timing['slew'] + timing['overhead']
     assert all(t.obs_id == obs.obs_id and t.tgt_idx == i for i,t in enumerate(obs.targets))
     assert all(c.obs_id == obs.obs_id and c.tgt_idx == i for i,c in enumerate(obs.target_configs))
     assert obs.latitude == DISH['latitude']
@@ -60,6 +64,7 @@ def test_frequency_coverage_and_per_scan_rounding_are_in_window():
     {'source':'altaz'}, {'source':'solar'}, {'pointing':'NON_SIDEREAL_TRACK'},
     {'pointing':'DRIFT_SCAN'}, {'source':'icrs', 'lat':91}, {'source':'icrs', 'lon':float('nan')},
     {'pointing':'FIVE_POINT_SCAN', 'offset':0}, {'pointing':'OFFSET_SCAN', 'rate':float('inf')},
+    {'pointing':'OFFSET_SCAN', 'lead_seconds':0}, {'pointing':'OFFSET_SCAN', 'lead_seconds':True},
 ])
 def test_incompatible_sources_and_invalid_coordinates_rejected(change):
     entry = target(); entry.update(change)
@@ -268,14 +273,16 @@ def test_import_definition_with_negative_integer_scan_offset(console):
     definition = json.loads(path.read_text())
     for point in definition['targets']:
         if point['pointing']['value'] == 'OFFSET_SCAN':
-            point['scan'].update(offset=-6,angle=90)
+            point['scan'].update(offset=-6,angle=90,lead_seconds=7.25)
     result = client.post('/api/design/import',json={'definition':definition})
     assert result.status_code == 200,result.json
     design = result.json['payload']['observations'][0]
     offsets = [point for point in design['targets'] if point['pointing'] == 'OFFSET_SCAN']
     assert offsets and all(point['offset'] == -6 for point in offsets)
+    assert all(point['lead_seconds'] == 7.25 for point in offsets)
     rebuilt = designer.build_observation(design,[dict(DISH,dsh_id=design['dsh_id'])],NOW)['obs_list'][0]
     assert all(point['scan']['offset'] == -6 for point in rebuilt['targets'] if point['pointing']['value'] == 'OFFSET_SCAN')
+    assert all(point['scan']['lead_seconds'] == 7.25 for point in rebuilt['targets'] if point['pointing']['value'] == 'OFFSET_SCAN')
     assert calls == []
 
 
@@ -438,3 +445,53 @@ def test_invalid_design_not_forwarded_and_uncertain_result_has_observation_id(co
     result = client.post('/api/design/submit',json=design())
     assert result.status_code == 502 and result.json['code'] == 'outcome_unknown'
     assert result.json['obs_id'].startswith('ODT-')
+
+
+def test_slew_uses_concurrent_axes_configured_rate_and_load_overlap():
+    first = target('DRIFT_SCAN', 'altaz')
+    first.update(lat=30, lon=60)
+    second = target('DRIFT_SCAN', 'altaz')
+    second.update(lat=45, lon=90)
+    mount = dict(DISH, driver_config=dict(stow_alt=0, stow_az=0, rotation_speed=1.5))
+    _, timing = designer.plan_observation(design(first, second), [mount], NOW)
+    assert timing['slew'] == 40 + 20
+    assert timing['total'] == 120 + 60 + 10 + 2*5
+    first['config']['feed_type'] = 'LOAD'
+    _, timing = designer.plan_observation(design(first, second), [mount], NOW)
+    assert timing['slew'] == 20  # first move fits completely inside LOAD
+    assert timing['total'] == 120 + 20 + 10 + 10 + 5
+    mount['driver_config']['rotation_speed'] = 0.5
+    _, timing = designer.plan_observation(design(first, second), [mount], NOW)
+    assert timing['slew'] == (120-60) + 60
+    mount['driver_type'] = 'DRIFT'
+    _, timing = designer.plan_observation(design(first, second), [mount], NOW)
+    assert timing['slew'] == 0
+
+
+def test_mount_limits_flip_and_literal_encoder_distance():
+    entry = target('DRIFT_SCAN', 'altaz')
+    entry.update(lat=60, lon=1)
+    config = dict(stow_alt=60, stow_az=359, rotation_speed=1, short_way=True, max_alt=90)
+    mount = dict(DISH, driver_config=config)
+    def timing():
+        return designer.plan_observation(design(entry), [mount], NOW)[1]
+    assert timing()['slew'] == 358
+    config['max_alt'] = 180
+    assert timing()['slew'] == 178
+    config['max_alt'] = 45
+    assert 'outside mount limits' in timing()['warnings'][0]
+    config['rotation_speed'] = 0
+    with pytest.raises(ValueError, match='rotation speed'):
+        timing()
+
+
+def test_lead_applies_once_per_sky_sweep_and_rounds_up():
+    entry = target('OFFSET_SCAN', 'solar')
+    entry['config']['integration_time'] = 120
+    entry['lead_seconds'] = 7.25
+    _, timing = designer.plan_observation(design(entry), [DISH], NOW)
+    assert timing['overhead'] == 10 + 5 + 8
+    entry['config']['feed_type'] = 'LOAD'
+    _, timing = designer.plan_observation(design(entry), [DISH], NOW)
+    entry['lead_seconds'] = 30
+    assert designer.plan_observation(design(entry), [DISH], NOW)[1] == timing

@@ -52,7 +52,8 @@ function harness({failure, readOnly = false, draft, imported, tmConnected = true
       altitude:[20,60,20],sun_altitude:[10,-40,10],note:'Target centre shown.'}};
     if (failure) throw Object.assign(new Error('Not confirmed'),failure);
     if (path === 'import') return {payload:{observations:imported || [{title:'Imported',description:'From disk',dsh_id:'dish003',targets:[defaults()]}]}};
-    return path === 'preview' ? {payload:{obs_list:[{obs_id:'preview-only'}]}} : {obs_id:'ODT-test',message:'Accepted by TM'};
+    return path === 'preview' ? {payload:{obs_list:[{obs_id:'preview-only', estimated_observation_duration:'00:02:40'}]},
+      estimate:{integration:120,slew:20,overhead:20,total:160,warnings:[]}} : {obs_id:'ODT-test',message:'Accepted by TM'};
   }
   init(doc,win,api);
   const ready = () => new Promise(resolve => setImmediate(resolve));
@@ -66,26 +67,34 @@ function harness({failure, readOnly = false, draft, imported, tmConnected = true
 test('target lifecycle, drafts, MHz conversion and actual submission result', async () => {
   const h = harness(); await h.ready();
   h.$('title').value = 'Solar drives'; h.$('dish').value = 'dish003';
+  assert.equal(h.fields.get('lead_seconds').disabled,true);
   await h.choose('pointing','OFFSET_SCAN'); await h.choose('source','solar');
+  assert.equal(h.fields.get('lead_seconds').disabled,false);
+  assert.equal(h.fields.get('lead_seconds').value,'5');
   h.fields.get('center_freq').value = '1430';
   await h.$('target-form').emit('submit');
   await h.rowAction('Copy',0);
   await h.rowAction('Edit',1);
   assert.equal(h.$('submit').disabled,false); // Selecting an unchanged target is safe to preview/submit.
   h.fields.get('offset').value = '6'; h.fields.get('rate').value = '-0.2';
+  h.fields.get('lead_seconds').value = '7.25';
   await h.$('target-form').emit('submit');
   await h.$('save').emit('click');
   const draft = JSON.parse([...h.storage.values()][0]);
   assert.equal(draft.targets.length,2); assert.equal(draft.targets[0].config.center_freq,1430000000);
   assert.equal(draft.targets[1].rate,-.2);
+  assert.deepEqual(draft.targets.map(t => t.lead_seconds),[5,7.25]);
   await h.$('preview').emit('click');
   assert.equal(h.calls.at(-1).path,'preview'); assert.equal(h.$('json-dialog').open,true); assert.equal(h.$('json').hidden,false);
+  assert.match(h.$('json-message').textContent,/Estimated duration 00:02:40/);
+  assert.match(h.$('summary').innerHTML,/Estimated total.*160 s/);
   assert.equal(h.$('download').disabled,false);
   assert.equal(h.calls.filter(c => c.path === 'submit').length,0);
   await h.$('submit').emit('click');
   assert.match(h.$('message').textContent,/Telescope Manager accepted ODT-test/);
   assert.equal(h.$('submit').disabled,true);
   assert.equal(h.calls.at(-1).body.targets.length,2);
+  assert.equal(h.calls.at(-1).body.targets[1].lead_seconds,7.25);
 });
 
 test('TM offline permits target editing, drafts, altitude and JSON export but blocks injection',async()=>{
@@ -107,6 +116,18 @@ test('TM offline permits target editing, drafts, altitude and JSON export but bl
   await h.$('submit').emit('click');
   assert.equal(h.calls.some(c=>c.path==='submit'),false);
   assert.match(h.$('message').textContent,/TM is unavailable/);
+});
+
+test('old offset drafts default to five seconds and reject non-positive lead times', async () => {
+  const target = {...defaults(), pointing:'OFFSET_SCAN', source:'solar'};
+  delete target.lead_seconds;
+  const h = harness({draft:{version:1,title:'Old sweep',dsh_id:'dish003',targets:[target]}});
+  await h.ready();
+  await h.rowAction('Edit',0);
+  assert.equal(h.fields.get('lead_seconds').value,'5');
+  h.fields.get('lead_seconds').value='0';
+  await h.$('target-form').emit('submit');
+  assert.match(h.$('message').textContent,/lead time greater than zero/);
 });
 
 test('sample rate uses MHz, rejects 6000, and preserves old drafts for correction', async () => {

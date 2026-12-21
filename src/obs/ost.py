@@ -62,7 +62,7 @@ class OSTStore:
                     title TEXT NOT NULL, owner TEXT NOT NULL,
                     start TEXT NOT NULL, end TEXT NOT NULL CHECK(end > start),
                     status TEXT NOT NULL CHECK(status IN ('BOOKED','CANCELLED')),
-                    source_json TEXT, definition_json TEXT,
+                    source_json TEXT, definition_json TEXT, source_filename TEXT,
                     revision INTEGER NOT NULL DEFAULT 1,
                     created TEXT NOT NULL, updated TEXT NOT NULL
                 );
@@ -74,8 +74,13 @@ class OSTStore:
                     actor TEXT NOT NULL, action TEXT NOT NULL, timestamp TEXT NOT NULL,
                     snapshot_json TEXT NOT NULL
                 );
-                PRAGMA user_version=1;
             ''')
+            if db.execute('PRAGMA user_version').fetchone()[0] < 2:
+                db.execute('BEGIN IMMEDIATE')
+                if not any(col['name'] == 'source_filename' for col in db.execute('PRAGMA table_info(ost_reservations)')):
+                    db.execute('ALTER TABLE ost_reservations ADD COLUMN source_filename TEXT')
+                db.execute('PRAGMA user_version=2')
+                db.commit()
             db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
             yield db
             db.commit()
@@ -100,10 +105,14 @@ class OSTStore:
         source = result.pop('source_json')
         definition = result.pop('definition_json')
         result['has_observation'] = definition is not None
+        observation = json.loads(definition) if definition else None
+        result['observation_id'] = observation.get('obs_id') if observation else None
         result['window_ended'] = utc(result['end']) <= (now or datetime.now(UTC))
         if detail:
-            result['observation'] = json.loads(definition) if definition else None
+            result['observation'] = observation
             result['source_observation'] = json.loads(source) if source else None
+        else:
+            result.pop('source_filename', None)
         return result
 
     def _get(self, db, identifier):
@@ -155,13 +164,13 @@ class OSTStore:
         return dict(**settings, reservations=[r for r in reservations if dsh_id is None or r['dsh_id'] == dsh_id],
                     slots=slots)
 
-    def _snapshot(self, source, dish, start, end, identifier):
-        if source is None:
-            return None
+    @staticmethod
+    def plan(source, dish, start, end):
+        if end <= start:
+            raise OSTError('Choose an end time after the start')
         # Reuse the designer's bounded validation and duration calculation.
         # Import lazily: pure calendar operations need no astronomy calculations.
-        from ui.obs_design import import_definition, build_observation
-        from sdk.util.convert import duration_to_seconds
+        from ui.obs_design import import_definition, plan_observation
         try:
             json.dumps(source, allow_nan=False)
             designs = import_definition(deepcopy(source), now=start)
@@ -173,22 +182,58 @@ class OSTStore:
             design['dsh_id'] = dish['dsh_id']
             if not design['title']:
                 design['title'] = 'Scheduled observation'
-            snapshot = build_observation(design, [dish], now=start)['obs_list'][0]
-            if duration_to_seconds(snapshot['estimated_observation_duration']) > (end - start).total_seconds():
-                raise ValueError('Observation duration including setup allowance exceeds the booking')
-            snapshot['obs_id'] = 'OST-' + identifier
-            for item in snapshot['targets'] + snapshot['target_configs']:
-                item['obs_id'] = snapshot['obs_id']
-            snapshot['scheduling_block_start'] = {'_type': 'datetime', 'value': start.isoformat()}
-            snapshot['scheduling_block_end'] = {'_type': 'datetime', 'value': end.isoformat()}
-            return json.dumps(snapshot, allow_nan=False)
+            observations, estimate = plan_observation(design, [dish], now=start)
+            estimate['margin'] = int((end-start).total_seconds()) - estimate['total']
+            return observations['obs_list'][0], estimate
         except Exception as error:
             raise OSTError('Invalid observation definition: ' + str(error)) from error
 
+    @staticmethod
+    def _observation_id(db, identifier, old, start, dish_id):
+        """Choose an archive ID inside the booking write transaction."""
+        prefix = f'OST-{start:%Y-%m-%dT%H%M%SZ}-{dish_id}-'
+        if old and old['definition_json']:
+            previous = json.loads(old['definition_json'])['obs_id']
+            # Preserve legacy references and the suffix chosen on a prior save.
+            if previous == 'OST-' + identifier or (utc(old['start']) == start and old['dsh_id'] == dish_id):
+                return previous
+        # Admission receipts are keyed globally. Include cancelled reservations
+        # and other environments when checking the shortened UUID for collisions.
+        used = {row[0] for row in db.execute('''SELECT json_extract(definition_json, '$.obs_id')
+            FROM ost_reservations WHERE start=? AND dsh_id=? AND id!=? AND definition_json IS NOT NULL''',
+            (start.isoformat(), dish_id, identifier))}
+        for offset in range(0, 32, 8):
+            candidate = prefix + identifier[offset:offset+8]
+            if candidate not in used:
+                return candidate
+        raise OSTError('Could not allocate a unique observation ID for this dish and time',
+                       'observation_id_conflict', 409)
+
+    def _snapshot(self, source, dish, start, end, obs_id):
+        if source is None:
+            return None
+        from sdk.util.format import fmt_duration
+        snapshot, estimate = self.plan(source, dish, start, end)
+        if estimate['margin'] < 0:
+            raise OSTError(f"Observation exceeds the booking by {fmt_duration(-estimate['margin'])} "
+                           f"(estimated {fmt_duration(estimate['total'])}, booked {fmt_duration((end-start).total_seconds())})")
+        snapshot['obs_id'] = obs_id
+        for item in snapshot['targets'] + snapshot['target_configs']:
+            item['obs_id'] = snapshot['obs_id']
+        snapshot['scheduling_block_start'] = {'_type': 'datetime', 'value': start.isoformat()}
+        snapshot['scheduling_block_end'] = {'_type': 'datetime', 'value': end.isoformat()}
+        return json.dumps(snapshot, allow_nan=False)
+
     def save(self, changes, dishes, actor, identifier=None):
-        allowed = {'type', 'dsh_id', 'title', 'start', 'end', 'observation', 'revision'}
+        allowed = {'type', 'dsh_id', 'title', 'start', 'end', 'observation', 'source_filename', 'revision'}
         if not isinstance(changes, dict) or not changes or set(changes) - allowed:
-            raise OSTError('Supply booking fields: type, dsh_id, title, start, end, observation and revision')
+            raise OSTError('Supply booking fields: type, dsh_id, title, start, end, observation, source_filename and revision')
+        if 'source_filename' in changes:
+            filename = changes['source_filename']
+            if (changes.get('observation') is None or not isinstance(filename, str)
+                    or not filename.strip() or len(filename) > 255 or filename in ('.', '..')
+                    or '/' in filename or '\\' in filename or not filename.isprintable()):
+                raise OSTError('Supply a filename without a path alongside the observation definition')
         if not isinstance(actor, str) or not actor.strip() or len(actor) > 128:
             raise OSTError('A valid booking actor is required')
         with self.connection(write=True) as db:
@@ -214,9 +259,11 @@ class OSTStore:
             if dish is None:
                 raise OSTError('Choose a dish in the current configuration profile')
             source = changes.get('observation', json.loads(old['source_json']) if old and old['source_json'] else None)
+            filename = changes.get('source_filename') if 'observation' in changes else value.get('source_filename')
             if value['type'] == 'MAINTENANCE' and source is not None:
                 raise OSTError('Maintenance cannot have an observation definition')
-            snapshot = self._snapshot(source, dish, start, end, identifier)
+            obs_id = self._observation_id(db, identifier, old, start, dish['dsh_id']) if source is not None else None
+            snapshot = self._snapshot(source, dish, start, end, obs_id)
             if snapshot is not None:
                 definition = json.loads(snapshot)
                 definition.update(booking_id=identifier, booking_title=value['title'].strip())
@@ -238,7 +285,7 @@ class OSTStore:
                           dsh_id=value['dsh_id'], digitiser_id=digitiser, title=value['title'].strip(),
                           owner=old['owner'] if old else actor, start=start.isoformat(), end=end.isoformat(),
                           status='BOOKED', source_json=json.dumps(source, allow_nan=False) if source is not None else None,
-                          definition_json=snapshot, revision=old['revision'] + 1 if old else 1,
+                          definition_json=snapshot, source_filename=filename, revision=old['revision'] + 1 if old else 1,
                           created=old['created'] if old else stamp, updated=stamp)
             if old:
                 db.execute('UPDATE ost_reservations SET ' + ','.join(k + '=?' for k in record) + ' WHERE id=?',

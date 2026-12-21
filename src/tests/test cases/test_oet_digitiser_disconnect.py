@@ -9,7 +9,7 @@ from sdk.models.comms import CommunicationStatus
 from sdk.models.dsh import Capability, DishMode, DriverType, Feed, PointingState
 from sdk.models.health import HealthState
 from sdk.models.obs import ObsModel, ObsState, ObsTransition
-from sdk.models.target import PointingType
+from sdk.models.target import OffsetScan, PointingType
 from obs import oet as oet_module
 from obs.oet import ObservationExecutionTool
 
@@ -422,7 +422,8 @@ def test_assign_resources_snapshots_resolved_dish_location():
 @pytest.mark.parametrize('feed', [Feed.H3T_1420, Feed.LOAD])
 @pytest.mark.parametrize('pointing', [PointingType.OFFSET_SCAN, PointingType.FIVE_POINT_SCAN,
                                     PointingType.DRIFT_SCAN, PointingType.NON_SIDEREAL_TRACK])
-def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, feed):
+@pytest.mark.parametrize('settings, expected', [({}, 5.0), ({'lead_seconds': 7.25}, 7.25)])
+def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, feed, settings, expected, caplog):
     oet, observation = _configured_resource_fixture()
     observation.get_current_tgt_scan_set().scan_iterations = 1
     dig = oet.telmodel.dig_store.dig_list[0]
@@ -431,7 +432,8 @@ def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, fe
     observation.get_target_config_by_index(0).feed_type = feed
     oet.telmodel.dsh_mgr.dish_store.dish_list[0].pointing_state = PointingState.SLEW if feed == Feed.LOAD else PointingState.READY
     target.pointing = pointing
-    target.scan = SimpleNamespace(start=None, wait_for_start=True)
+    target.scan = OffsetScan(wait_for_start=True, **settings)
+    dig.sdr_config = {'settle_seconds': 5.0}
     sent_dish, sent_dig = [], []
     def record_dish(old, new, action):
         sent_dish.append(new)
@@ -447,7 +449,8 @@ def test_only_sky_offset_scans_get_common_future_epoch(monkeypatch, pointing, fe
     instruction = sent_dig[-1]['scanning']
     if pointing == PointingType.OFFSET_SCAN and feed != Feed.LOAD:
         assert instruction['start_utc'] == sent_dish[-1]['scan_start']['start_utc']
-        assert 4.9 < (target.scan.start-before).total_seconds() < 5.1
+        assert (target.scan.start-before).total_seconds() == pytest.approx(expected, abs=0.1)
+        assert ('leaves no margin' in caplog.text) == (expected <= 5)
         # A second integration keeps the same epoch and does not re-arm DM.
         dig.scanning = instruction
         assert oet.start_obs_scanning(observation, Action())

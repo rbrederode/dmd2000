@@ -7,13 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Show confirmed COMPLETE, ABORTED and FAULT outcomes in the weekly Schedule list and reservation details using the selected profile's observation archive. Keep booking and availability rules unchanged.
+
+- Show the original observation definition filename in OST reservation details. Keep it through booking edits and rescheduling, and update it when the file is replaced.
+
+- Use the scheduled UTC start, dish and an eight-character booking suffix for new OST observation IDs and JSON filenames, for example `OST-2026-12-20T190000Z-dish001-78072f0f`. Preserve existing IDs and full booking UUIDs.
+
+- Release OST resource holds after completion, abort or fault while retaining admission receipts to prevent replay. TM reconciles stale holds against archived metadata on startup and subsequent polls. Conflict warnings now identify the blocking observation, dish, digitiser and deadline.
+
+- Replace the five-minute allowance per target with a shared duration estimate for the observation designer and OST. Use the selected dish's rotation speed, predicted target positions, LOAD overlap, settling and offset scan lead times. Show the booking margin or overrun and warn about targets outside mount limits.
+
+- Make the lead time for synchronised dish motion and sky sampling configurable per offset scan. Set `lead_seconds` in `OffsetScan` or use **Lead time (s)** in the observation designer. The field accepts positive whole or fractional seconds. Existing definitions and saved drafts use the new five-second default, up from two seconds.
+
+- OET warns when the offset scan lead time is less than or equal to the digitiser’s configured `settle_seconds`. It keeps the requested lead time and sends the same UTC start time to both devices.
+
 - Add `scripts/install_mac.sh` to install Python 3.12, Tk and RTL-SDR through Homebrew, set up project dependencies in `.venv` and check the local TM and WEB launch commands. Document first-time administrator setup in the README.
 
 - Fix local WEB startup when the new Terminal window has no `WEBHOOK_SECRET`. The local launcher now lets WEB generate and reuse a private token in its state directory. An explicit secret still takes precedence.
 
 - Switch both rotation profile digitisers to `rtlstream` and increase the settling time for `dig003` from 2 to 4 seconds. Update the Cygnus five-point observation to sample at 2.048 MS/s and set the third target's scan offset to zero.
-
-- Increase the lead time for synchronised digitiser sampling and dish motion during offset scans from 2 to 5 seconds.
 
 - Require two consecutive stationary readings outside target tolerance before declaring a stalled dish slew; reset the count on movement and new slews.
 

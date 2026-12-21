@@ -2,7 +2,7 @@
     "_type": "LaunchConfigModel",
     "profile": "rotation",
     "log_dir": "logs",
-    "scan_store_dir": "~/samples/rotation",
+    "scan_store_dir": "~/samples/distribution",
     "launches": [
         {
             "_type": "LaunchModel",
@@ -79,6 +79,7 @@
                 "rotation",
                 "--entity_id",
                 "dm001",
+                "--headless",
                 "--tm_host",
                 "192.168.50.1",
                 "--ws_host",
@@ -98,6 +99,7 @@
                 "rotation",
                 "--entity_id",
                 "sdp001",
+                "--headless",
                 "--tm_host",
                 "192.168.50.1",
                 "--dig_host",

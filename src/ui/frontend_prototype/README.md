@@ -138,9 +138,10 @@ WEB to TM. Submission alone requires an available TM and validates the dish
 against its live configuration. The designer disables submission when TM is
 unavailable or its snapshot is stale; start TM and use **Refresh dishes** to
 check readiness again. Preview and altitude calculations always use saved
-configuration and do not require a TM snapshot. The window budgets frequency coverage and rounded integrations plus
-five minutes per position for setup/slewing. This allowance is not a visibility
-or arrival prediction; TM retains its normal execution checks. Submission needs
+configuration and do not require a TM snapshot. Preview JSON shows the
+[shared scheduling estimate](../../../docs/ost.md) for the selected dish,
+including rounded integrations, travel from stow, setup and settling. Check
+mount-limit warnings before submission. TM retains its execution checks. Submission needs
 operator/admin access and uses the existing session/CSRF protection. If the
 response is lost, the designer displays the generated ID and blocks another
 submission until the user checks the schedule and reloads.

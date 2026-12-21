@@ -51,8 +51,17 @@ class ScheduleRepository:
                 obs_id TEXT PRIMARY KEY, environment TEXT NOT NULL,
                 booking_id TEXT, revision INTEGER, owner TEXT NOT NULL,
                 claimed_at TEXT NOT NULL, dsh_id TEXT NOT NULL,
-                dig_id TEXT NOT NULL, deadline TEXT NOT NULL,
+                dig_id TEXT NOT NULL, deadline TEXT NOT NULL, released_at TEXT,
                 UNIQUE(environment,booking_id))''')
+            # Upgrade old databases once. Recheck under the write lock in case
+            # another TM opened the same database at the same time.
+            def needs_upgrade():
+                return not any(row['name'] == 'released_at' for row in db.execute('PRAGMA table_info(ost_claims)'))
+            if needs_upgrade():
+                db.execute('BEGIN IMMEDIATE')
+                if needs_upgrade():
+                    db.execute('ALTER TABLE ost_claims ADD COLUMN released_at TEXT')
+                db.commit()
             db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
             yield db
             db.commit()
@@ -74,6 +83,23 @@ class ScheduleRepository:
                 AND (r.end > ? OR c.obs_id IS NULL) ORDER BY r.start,r.id''',
                 (self.environment, (now + timedelta(hours=48)).isoformat(), now.isoformat()))
             return [dict(r) for r in rows], claims
+
+    def release(self, obs_id, owner, now):
+        """End the resource hold without losing the permanent replay guard."""
+        with self.transaction(write=True) as db:
+            db.execute('''UPDATE ost_claims SET released_at=?
+                WHERE environment=? AND obs_id=? AND owner=? AND released_at IS NULL''',
+                (now.isoformat(), self.environment, obs_id, owner))
+
+    def _check_resources(self, db, owner, now, dsh_id, dig_id):
+        other = db.execute('''SELECT obs_id,dsh_id,dig_id,deadline FROM ost_claims
+            WHERE environment=? AND owner != ? AND released_at IS NULL
+            AND deadline>? AND (dsh_id=? OR dig_id=?) ORDER BY deadline LIMIT 1''',
+            (self.environment, owner, now.isoformat(), dsh_id, dig_id)).fetchone()
+        if other:
+            raise AdmissionError(
+                f"Resources have an unresolved claim from another TM instance: {other['obs_id']} "
+                f"holds dish {other['dsh_id']} and digitiser {other['dig_id']} until {other['deadline']}")
 
     def claim(self, obs, booking, dig_id, owner, now, guard, missed=False):
         """Recheck revision, reservations and admission identity in one transaction."""
@@ -117,11 +143,7 @@ class ScheduleRepository:
                 deadline -= timedelta(seconds=guard)
                 if deadline <= now:
                     raise AdmissionError('No usable time remains before resource handover')
-                other = db.execute('''SELECT obs_id FROM ost_claims WHERE environment=? AND owner != ?
-                    AND deadline>? AND (dsh_id=? OR dig_id=?) LIMIT 1''',
-                    (self.environment, owner, now.isoformat(), obs.dsh_id, dig_id)).fetchone()
-                if other:
-                    raise AdmissionError('Resources have an unresolved claim from another TM instance')
+                self._check_resources(db, owner, now, obs.dsh_id, dig_id)
             db.execute('''INSERT INTO ost_claims
                 (obs_id,environment,booking_id,revision,owner,claimed_at,dsh_id,dig_id,deadline)
                 VALUES (?,?,?,?,?,?,?,?,?)''',
@@ -133,11 +155,17 @@ class ScheduleRepository:
     def tighten_deadline(self, obs, owner, now, guard, dig_id=None):
         """New reservations can shorten an admitted manual observation's window."""
         with self.transaction(write=True) as db:
-            claim = db.execute('SELECT * FROM ost_claims WHERE obs_id=? AND owner=?', (obs.obs_id, owner)).fetchone()
+            claim = db.execute('SELECT * FROM ost_claims WHERE environment=? AND obs_id=? AND owner=?',
+                               (self.environment, obs.obs_id, owner)).fetchone()
             if claim is None:
                 raise AdmissionError('Execution claim is missing')
-            if dig_id is not None and claim['dig_id'] != dig_id:
-                raise AdmissionError('Live digitiser assignment changed after admission')
+            restarting = dig_id is not None
+            if restarting:
+                if claim['dig_id'] != dig_id or claim['dsh_id'] != obs.dsh_id:
+                    raise AdmissionError('Live resource assignment changed after admission')
+                self._check_resources(db, owner, now, obs.dsh_id, dig_id)
+            elif claim['released_at'] is not None:
+                raise AdmissionError('Execution claim has already been released')
             if claim['booking_id']:
                 booking = db.execute('SELECT status,revision FROM ost_reservations WHERE environment=? AND id=?',
                                      (self.environment, claim['booking_id'])).fetchone()
@@ -150,7 +178,10 @@ class ScheduleRepository:
             for row in rows:
                 if row['id'] != claim['booking_id']:
                     deadline = min(deadline, utc(row['start']) - timedelta(seconds=guard))
-            db.execute('UPDATE ost_claims SET deadline=? WHERE obs_id=?', (deadline.isoformat(), obs.obs_id))
+            if restarting and deadline <= now:
+                raise AdmissionError('The admitted execution deadline has passed')
+            db.execute('UPDATE ost_claims SET deadline=?, released_at=NULL WHERE obs_id=?',
+                       (deadline.isoformat(), obs.obs_id))
             return deadline
 
 
@@ -158,11 +189,14 @@ class ScheduleSynchronizer:
     def __init__(self, tm, repository, guard_seconds=5, clock=None):
         self.tm, self.repository, self.guard = tm, repository, guard_seconds
         self.clock = clock or (lambda: datetime.now(UTC))
-        self.owner = uuid4().hex
+        # SQLite and TM are local. Keep a unique admission identity, but let a
+        # second process distinguish a running controller from a dead one.
+        self.owner = f'{os.getpid()}:{uuid4().hex}'
         self.lock = threading.RLock()
         self.managed = {}  # obs_id -> booking revision loaded into the pending queue
         self.admitted = {}  # obs_id -> deadline established by a successful DB claim
         self.recovering = set()
+        self.recovery_owners = {}
         self.urgent_release = set()
         self.status = dict(enabled=True, environment=repository.environment, database=str(repository.path),
                            window_hours=48, interval_seconds=60, pending_count=0, last_success=None, last_error=None)
@@ -212,6 +246,47 @@ class ScheduleSynchronizer:
     def complete(obs):
         return bool(obs.target_configs) and obs.tgt_idx >= len(obs.target_configs)
 
+    @classmethod
+    def terminal(cls, obs):
+        return obs.obs_state in (ObsState.ABORTED, ObsState.FAULT) or cls.complete(obs)
+
+    @staticmethod
+    def _other_process_running(owner):
+        # Older receipts have only a UUID. Preserve their metadata-based recovery.
+        match = re.fullmatch(r'([1-9][0-9]*):[0-9a-f]{32}', owner)
+        if not match or int(match[1]) == os.getpid():
+            return False
+        try:
+            os.kill(int(match[1]), 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def _release_finished(self, claims, now):
+        """Retry failed releases and reconcile old holds against the archive."""
+        for obs_id, claim in claims.items():
+            if claim['released_at'] or utc(claim['deadline']) <= now:
+                continue
+            if claim['owner'] == self.owner:
+                current = self.observations.get_obs_by_id(obs_id)
+                if current is not None and not self.terminal(current):
+                    continue
+            elif self._other_process_running(claim['owner']):
+                continue
+            try:
+                saved = self.load_metadata(obs_id)
+                if saved is None or not self.terminal(saved):
+                    continue
+                if saved.dsh_id != claim['dsh_id']:
+                    raise AdmissionError('Archived dish does not match claim')
+                self.repository.release(obs_id, claim['owner'], now)
+                claim['released_at'] = now.isoformat()
+                logger.info('Released resource claim for finished observation %s.', obs_id)
+            except Exception as error:
+                self.fail(f'Cannot reconcile claim {obs_id}: {error}')
+
     def ready(self, obs):
         model = self.tm.telmodel
         dish = model.dsh_mgr.get_dish_by_id(obs.dsh_id)
@@ -238,6 +313,7 @@ class ScheduleSynchronizer:
                 now = self.clock()
                 rows, claims = self.repository.read(now)
                 self.status['last_error'] = None
+                self._release_finished(claims, now)
                 incoming = {}
                 for booking in rows:
                     try:
@@ -257,16 +333,26 @@ class ScheduleSynchronizer:
                             continue
                         if existing and obs.obs_id not in self.managed:
                             raise AdmissionError('Scheduled observation ID collides with manually submitted work')
+                        claim = claims.get(obs.obs_id)
+                        if claim and not claim['released_at'] and self._other_process_running(claim['owner']):
+                            if existing:
+                                self._remove(existing)
+                            continue
                         saved = self.load_metadata(obs.obs_id)
                         if obs.obs_id in claims or saved is not None:
                             if existing:
                                 self._remove(existing)
-                            if saved is not None:
-                                obs = saved
+                            if saved is None:
+                                raise AdmissionError('Claimed observation metadata is missing; automatic replay is disabled')
+                            if saved.dsh_id != booking['dsh_id'] or (claim and saved.dsh_id != claim['dsh_id']):
+                                raise AdmissionError('Archived dish does not match the scheduled claim')
+                            obs = saved
                             obs.booking_id, obs.booking_title = booking['id'], booking['title']
-                            if not self.complete(obs) and obs.obs_state not in (ObsState.ABORTED, ObsState.FAULT):
+                            if not self.terminal(obs):
                                 # Defer hardware stop/release until connections are ready.
                                 self.recovering.add(obs.obs_id)
+                                if claim:
+                                    self.recovery_owners[obs.obs_id] = claim['owner']
                             else:
                                 self.recovering.discard(obs.obs_id)
                             self.observations.obs_list.append(obs)
@@ -296,15 +382,22 @@ class ScheduleSynchronizer:
                         self.managed.pop(obs_id, None)
                 # Recover manual observations that were admitted before a restart too.
                 for obs_id, claim in claims.items():
-                    if claim['owner'] == self.owner or utc(claim['deadline']) <= now or self.observations.get_obs_by_id(obs_id):
+                    if (obs_id in incoming or claim['owner'] == self.owner or claim['released_at'] or utc(claim['deadline']) <= now
+                            or self.observations.get_obs_by_id(obs_id) or self._other_process_running(claim['owner'])):
                         continue
-                    saved = self.load_metadata(obs_id)
-                    if saved:
-                        self.observations.obs_list.append(saved)
-                        if not self.complete(saved) and saved.obs_state not in (ObsState.ABORTED, ObsState.FAULT):
-                            self.recovering.add(obs_id)
-                    else:
-                        self.fail(f'Unresolved admission {obs_id}: observation metadata is missing; automatic replay is disabled')
+                    try:
+                        saved = self.load_metadata(obs_id)
+                        if saved is None:
+                            raise AdmissionError('Observation metadata is missing; automatic replay is disabled')
+                        if saved.dsh_id != claim['dsh_id']:
+                            raise AdmissionError('Archived dish does not match claim')
+                    except Exception as error:
+                        self.fail(f'Unresolved admission {obs_id}: {error}')
+                        continue
+                    self.observations.obs_list.append(saved)
+                    if not self.terminal(saved):
+                        self.recovering.add(obs_id)
+                        self.recovery_owners[obs_id] = claim['owner']
                 for obs_id in list(self.recovering):
                     obs = self.observations.get_obs_by_id(obs_id)
                     if obs and self.ready(obs):
@@ -314,7 +407,7 @@ class ScheduleSynchronizer:
                         self.recovering.discard(obs_id)
                 for obs_id, previous in list(self.admitted.items()):
                     obs = self.observations.get_obs_by_id(obs_id)
-                    if obs is None or self.complete(obs) or obs.obs_state in (ObsState.ABORTED, ObsState.FAULT):
+                    if obs is None or self.terminal(obs):
                         continue
                     deadline = self.repository.tighten_deadline(obs, self.owner, now, self.guard)
                     if deadline < previous:
@@ -348,8 +441,6 @@ class ScheduleSynchronizer:
                 if restart:
                     # Operator restarts must be rechecked too; never bypass DB outages.
                     deadline = self.repository.tighten_deadline(obs, self.owner, now, self.guard, dish.dig_id)
-                    if deadline <= now:
-                        raise AdmissionError('The admitted execution deadline has passed')
                 else:
                     deadline = self.repository.claim(obs, self.managed.get(obs.obs_id), dish.dig_id,
                                                      self.owner, now, self.guard)
@@ -372,14 +463,17 @@ class ScheduleSynchronizer:
 
     def after_event(self, obs, transition, action):
         with self.lock:
-            if obs.obs_id not in self.admitted and obs.obs_id not in self.managed and obs.obs_id not in self.recovering:
+            if (obs.obs_id not in self.admitted and obs.obs_id not in self.managed
+                    and obs.obs_id not in self.recovery_owners and obs.obs_id not in self.recovering):
                 return
             self.save_metadata(obs)
-            if obs.obs_state in (ObsState.ABORTED, ObsState.FAULT) or self.complete(obs):
+            if self.terminal(obs):
                 self.recovering.discard(obs.obs_id)
                 action.set_timer_action(Action.Timer(DEADLINE_PREFIX + obs.obs_id, Action.Timer.TIMER_STOP))
-                # Opportunistic read/check after execution; never gate cleanup on SQLite.
+                # Persist the terminal state first. Reconciliation retries a
+                # failed release without delaying hardware cleanup for a retry.
                 try:
-                    self.repository.read(self.clock())
+                    owner = self.recovery_owners.pop(obs.obs_id, self.owner)
+                    self.repository.release(obs.obs_id, owner, self.clock())
                 except Exception as error:
                     self.fail(error)

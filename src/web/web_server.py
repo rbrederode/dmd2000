@@ -363,7 +363,7 @@ def _resource_directory():
 
 
 from web.ost_api import register_ost
-register_ost(app, validate_request, _resource_directory)
+register_ost(app, validate_request, _resource_directory, lambda: _profiles().current.scan_store_dir)
 
 
 @app.route('/api/dishes', methods=['GET', 'POST'])

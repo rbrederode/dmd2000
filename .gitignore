@@ -1,3 +1,6 @@
+# Local Python environment
+/.venv/
+
 # Python bytecode
 *.pyc
 __pycache__/
@@ -45,6 +48,7 @@ lab_predicted*.json
 # Local UI authentication databases and keys
 users.sqlite*
 session.key
+local-webhook.key
 password.salt
 
 .users.lock

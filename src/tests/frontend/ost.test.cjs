@@ -31,7 +31,7 @@ function harness(edit=true, dishes=[{dsh_id:'dish003',short_desc:'Test dish'}]) 
   const field=name=>{if(!fields.has(name))fields.set(name,new Element());return fields.get(name);};
   const form=get('ost-form');form.elements={namedItem:field};
   form.reset=()=>{for(const f of fields.values())f.value='';field('type').value='BOOKING';};
-  const doc={getElementById:get};
+  const doc={getElementById:get,createElement:tag=>{const element=get(tag);element.click=()=>{};return element;}};
   const win={location:{hash:''},DmdSession:{can_edit:edit},confirm:()=>true,addEventListener:(name,fn)=>events[name]=fn};
   const start='2090-02-01T13:00:00+00:00', end='2090-02-01T14:00:00+00:00';
   const booking={id:'a'.repeat(32),title:'Solar <test>',dsh_id:'dish003',type:'BOOKING',owner:'alice',
@@ -40,6 +40,8 @@ function harness(edit=true, dishes=[{dsh_id:'dish003',short_desc:'Test dish'}]) 
   let reject=false;
   async function api(resource,method='GET',body,profile) {
     calls.push({resource,method,body,profile});
+    if(resource==='estimate')return {integration:3300,slew:300,overhead:30,total:3630,rotation_speed:1.5,
+      margin:(Date.parse(body.end)-Date.parse(body.start))/1000-3630,warnings:['Check mount limits']};
     if(method!=='GET') {
       if(reject)throw new Error('Booking changed; refresh before saving');
       return {booking};
@@ -56,7 +58,7 @@ function harness(edit=true, dishes=[{dsh_id:'dish003',short_desc:'Test dish'}]) 
   }
   const ost=init(doc,win,api);
   const clickBooking=()=>get('ost-workspace').emit('click',{target:{closest:selector=>selector==='[data-ost-booking]'?{dataset:{ostBooking:booking.id}}:null}});
-  return {get:id=>get('ost-'+id),field,calls,win,events,ost,booking,clickBooking,reject:()=>reject=true};
+  return {get:id=>get('ost-'+id),field,calls,win,events,ost,booking,clickBooking,downloadLink:get('a'),reject:()=>reject=true};
 }
 
 test('calendar renders availability, escapes titles, and keeps every API call outside TM',async()=>{
@@ -104,6 +106,38 @@ test('All dishes shows simultaneous availability and bookings and keeps each slo
   assert.equal(h.get('dish').value,'');
 });
 
+test('reservation timing follows the file, UTC interval and dish and clears on removal',async()=>{
+  const h=harness();await h.ost.load();await h.get('new').emit('click');
+  h.get('file').files=[{size:25,name:'obs.json',text:async()=>'{"_type":"ObsModel"}'}];
+  await h.get('file').emit('change');
+  assert.match(h.get('estimate').innerHTML,/Overrun 00:00:30/);
+  assert.match(h.get('estimate').innerHTML,/Check mount limits/);
+  h.field('end').value='2090-02-01T03:00';
+  await h.field('end').emit('change');
+  assert.match(h.get('estimate').innerHTML,/Booking margin 00:59:30/);
+  h.field('start').value='2090-02-01T02:00';
+  await h.field('start').emit('change');
+  assert.equal(h.calls.at(-1).body.start,'2090-02-01T02:00:00Z');
+  h.get('dish').value='';
+  await h.field('dsh_id').emit('change');
+  assert.equal(h.calls.filter(c=>c.resource==='estimate').length,4);
+  await h.get('remove-definition').emit('click');
+  assert.equal(h.get('estimate').hidden,true);
+});
+
+test('reservation details show the saved original name and submit the replacement name',async()=>{
+  const h=harness();
+  h.booking.source_filename='Sky survey 01.json';
+  await h.ost.load();await h.clickBooking();
+  assert.equal(h.get('definition').textContent,'Original filename · Sky survey 01.json');
+  assert.equal(h.get('file-label').textContent,'Replace definition');
+  h.get('file').files=[{size:25,name:'Replacement <01>.json',text:async()=>'{"_type":"ObsModel"}'}];
+  await h.get('file').emit('change');
+  assert.equal(h.get('definition').textContent,'Selected file · Replacement <01>.json');
+  await h.get('form').emit('submit');
+  assert.equal(h.calls.find(c=>c.method==='PATCH').body.source_filename,'Replacement <01>.json');
+});
+
 test('new reservations submit UTC hours with the selected profile',async()=>{
   const h=harness();await h.ost.load();await h.get('new').emit('click');
   assert.equal(h.get('dialog').open,true);
@@ -149,6 +183,18 @@ test('changing the reservation dish refreshes its calendar without losing the dr
   assert.equal(h.calls.find(c=>c.method==='POST').body.dsh_id,'dish003');
 });
 
+test('reservation details and downloads use the scheduled observation ID',async()=>{
+  const h=harness();
+  const id='OST-2090-02-01T130000Z-dish003-aaaaaaaa';
+  h.booking.observation.obs_id=id;
+  await h.ost.load();await h.clickBooking();
+  assert.ok(h.get('booking-meta').textContent.includes(id));
+  await h.get('download').emit('click');
+  assert.equal(h.get('download').hidden,false);
+  assert.equal(h.booking.id,'a'.repeat(32));
+  assert.equal(h.downloadLink.download,id+'.json');
+});
+
 test('edit retains attached definitions and conflict errors keep edits open',async()=>{
   const h=harness();await h.ost.load();await h.clickBooking();
   assert.equal(h.field('title').value,h.booking.title);
@@ -163,7 +209,9 @@ test('edit retains attached definitions and conflict errors keep edits open',asy
 
 test('removing definitions and cancelling reservations use revisions',async()=>{
   const h=harness();await h.ost.load();await h.clickBooking();
+  assert.match(h.get('definition').textContent,/Original filename unavailable/);
   await h.get('remove-definition').emit('click');await h.get('form').emit('submit');
+  assert.equal(h.get('file-label').textContent,'Observation definition (optional)');
   assert.equal(h.calls.find(c=>c.method==='PATCH').body.observation,null);
   await h.clickBooking();await h.get('cancel').emit('click');
   const cancel=h.calls.find(c=>c.resource.endsWith('/cancel'));
@@ -182,4 +230,24 @@ test('viewers can inspect bookings but cannot create, edit or cancel',async()=>{
 test('UTC date formatting is independent of machine timezone',()=>{
   assert.equal(inputTime('2090-02-01T14:00:00+01:00'),'2090-02-01T13:00');
   assert.equal(timestamp('2090-02-01T14:00:00+01:00'),'2090-02-01 13:00');
+});
+
+test('weekly status and details distinguish confirmed outcomes from elapsed bookings',async()=>{
+  const h=harness();
+  h.booking.window_ended=true;
+  await h.ost.load();
+  assert.match(h.get('reservations').innerHTML,/Window ended · execution unconfirmed/);
+  for (const result of ['COMPLETE','ABORTED','FAULT']) {
+    h.booking.execution_status=result;
+    await h.ost.load();
+    assert.ok(h.get('reservations').innerHTML.includes('>'+result+'</span>'));
+    assert.doesNotMatch(h.get('reservations').innerHTML,/unconfirmed/);
+    await h.clickBooking();
+    assert.ok(h.get('booking-meta').textContent.includes(result));
+    assert.doesNotMatch(h.get('booking-meta').textContent,/unconfirmed/);
+  }
+  h.booking.status='CANCELLED';
+  h.get('show-cancelled').checked=true;
+  await h.ost.load();
+  assert.match(h.get('reservations').innerHTML,/>Cancelled</);
 });

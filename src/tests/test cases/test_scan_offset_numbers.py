@@ -26,3 +26,14 @@ def test_five_point_scan_accepts_integer_spacing(offset,direction):
 def test_offset_scan_does_not_coerce_non_numeric_values(field,value):
     with pytest.raises(XAPIValidationFailed):
         OffsetScan(**{field:value})
+
+
+@pytest.mark.parametrize('value', [True, None, '5', 0, -1, float('inf'), float('nan')])
+def test_offset_lead_requires_positive_finite_seconds(value):
+    with pytest.raises(XAPIValidationFailed):
+        OffsetScan(lead_seconds=value)
+
+
+def test_offset_lead_defaults_and_round_trips():
+    assert OffsetScan.from_dict({'_type': 'OffsetScan'}).lead_seconds == 5.0
+    assert OffsetScan.from_dict(OffsetScan(lead_seconds=8).to_dict()).lead_seconds == 8.0

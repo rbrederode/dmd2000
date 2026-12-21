@@ -90,10 +90,11 @@ def test_rolling_window_manual_preservation_revision_and_cancellation(runtime):
     assert next(t for t in action.timer_actions if t.get_name()==POLL_TIMER).get_timer_action()==60000
     obs_id=first['observation']['obs_id']
     original=r.tm.telmodel.oda.obs_store.get_obs_by_id(obs_id)
-    r.store.save({'revision':1,'start':'2026-12-01T14:00:00Z','end':'2026-12-01T15:00:00Z'},[r.dish],'operator',first['id'])
+    moved=r.store.save({'revision':1,'start':'2026-12-01T14:00:00Z','end':'2026-12-01T15:00:00Z'},[r.dish],'operator',first['id'])
     r.scheduler.reconcile()
-    assert r.tm.telmodel.oda.obs_store.get_obs_by_id(obs_id) is not original
-    assert r.tm.telmodel.oda.obs_store.get_obs_by_id(obs_id).scheduling_block_start.hour==14
+    assert original is not None and r.tm.telmodel.oda.obs_store.get_obs_by_id(obs_id) is None
+    replacement=r.tm.telmodel.oda.obs_store.get_obs_by_id(moved['observation']['obs_id'])
+    assert replacement.scheduling_block_start.hour==14 and replacement.booking_id==first['id']
     r.store.cancel(first['id'],2,'operator');r.scheduler.reconcile()
     assert r.tm.telmodel.oda.obs_store.obs_list==[manual]
     r.clock[0]+=timedelta(hours=2);r.scheduler.reconcile()
@@ -103,6 +104,9 @@ def test_rolling_window_manual_preservation_revision_and_cancellation(runtime):
 def test_booking_name_and_identity_are_attached_to_legacy_snapshots_and_metadata(runtime):
     r=runtime;booking=r.book(title='fdfdf')
     legacy=booking['observation'].copy()
+    legacy['obs_id']='OST-'+booking['id']
+    for item in legacy['targets'] + legacy['target_configs']:
+        item['obs_id']=legacy['obs_id']
     legacy.pop('booking_id');legacy.pop('booking_title')
     with r.store.connection(write=True) as db:
         db.execute('UPDATE ost_reservations SET definition_json=? WHERE id=?',(json.dumps(legacy),booking['id']))
@@ -336,3 +340,113 @@ def test_timer_resync_and_environment_isolation(runtime,monkeypatch):
     assert any(t.get_name()==POLL_TIMER for t in action.timer_actions)
     isolated=ScheduleRepository(r.store.path,'test-only')
     assert isolated.read(r.clock[0])==([], {})
+
+
+def manual_obs(r, identifier):
+    return ObsModel(obs_id=identifier, dsh_id='dish003', scheduling_block_start=r.clock[0],
+                    scheduling_block_end=r.clock[0]+timedelta(hours=4))
+
+
+def test_upgrade_and_release_aborted_manual_claim_before_booking(runtime):
+    r = runtime
+    old = manual_obs(r, 'aborted-manual')
+    old.obs_state = ObsState.ABORTED
+    r.scheduler.save_metadata(old)
+    with r.store.connection(write=True) as db:
+        db.execute('''CREATE TABLE ost_claims (
+            obs_id TEXT PRIMARY KEY, environment TEXT NOT NULL, booking_id TEXT,
+            revision INTEGER, owner TEXT NOT NULL, claimed_at TEXT NOT NULL,
+            dsh_id TEXT NOT NULL, dig_id TEXT NOT NULL, deadline TEXT NOT NULL,
+            UNIQUE(environment,booking_id))''')
+        db.execute('INSERT INTO ost_claims VALUES (?,?,?,?,?,?,?,?,?)',
+                   (old.obs_id, r.store.environment, None, None, 'previous', NOW.isoformat(),
+                    old.dsh_id, 'dig003', old.scheduling_block_end.isoformat()))
+    booking, obs, action = r.due()
+    assert ObsTransition.START in transitions(action)
+    assert r.scheduler.admit(obs, Action())
+    claims = r.scheduler.repository.read(r.clock[0])[1]
+    assert claims[old.obs_id]['released_at'] == r.clock[0].isoformat()
+    assert claims[obs.obs_id]['released_at'] is None
+    assert claims[obs.obs_id]['booking_id'] == booking['id']
+    assert r.scheduler.load_metadata(old.obs_id).obs_state == ObsState.ABORTED
+    with pytest.raises(AdmissionError, match='already has'):
+        r.scheduler.repository.claim(old, None, 'dig003', 'next', r.clock[0], 5)
+
+
+@pytest.mark.parametrize('outcome', ['aborted', 'fault', 'complete'])
+def test_terminal_event_releases_hold_but_keeps_receipt(runtime, outcome):
+    r = runtime
+    _, obs, _ = r.due()
+    r.tm.process_obs_event(ObsEvent(obs=obs, transition=ObsTransition.START))
+    if outcome == 'complete':
+        obs.tgt_idx = len(obs.target_configs)
+        r.scheduler.after_event(obs, ObsTransition.SCAN_COMPLETED, Action())
+    else:
+        transition = ObsTransition.ABORT if outcome == 'aborted' else ObsTransition.FAULT_OCCURRED
+        r.tm.process_obs_event(ObsEvent(obs=obs, transition=transition))
+    claim = r.scheduler.repository.read(r.clock[0])[1][obs.obs_id]
+    assert claim['released_at'] == r.clock[0].isoformat()
+    assert claim['deadline'] == r.scheduler.admitted[obs.obs_id].isoformat()
+    assert r.scheduler.terminal(r.scheduler.load_metadata(obs.obs_id))
+
+
+def test_release_retry_and_operator_restart_recheck(runtime, monkeypatch):
+    r = runtime
+    first = manual_obs(r, 'first')
+    second = manual_obs(r, 'second')
+    r.tm.telmodel.oda.obs_store.obs_list.append(first)
+    assert r.scheduler.admit(first, Action())
+    repo = r.scheduler.repository
+    first.obs_state = ObsState.ABORTED
+    with monkeypatch.context() as m:
+        m.setattr(repo, 'release', Mock(side_effect=sqlite3.OperationalError('offline')))
+        r.scheduler.after_event(first, ObsTransition.ABORT, Action())
+    assert repo.read(NOW)[1]['first']['released_at'] is None
+    r.scheduler.reconcile()
+    assert repo.read(NOW)[1]['first']['released_at']
+    repo.claim(second, None, 'dig003', 'another', NOW, 5)
+    assert not r.scheduler.admit(first, Action(), restart=True)
+    message = r.scheduler.status['last_error']
+    assert all(s in message for s in ('second', 'dish003', 'dig003', repo.read(NOW)[1]['second']['deadline']))
+    assert repo.read(NOW)[1]['first']['released_at']
+    repo.release('second', 'another', NOW)
+    assert r.scheduler.admit(first, Action(), restart=True)
+    assert repo.read(NOW)[1]['first']['released_at'] is None
+
+
+def test_running_foreign_tm_is_not_recovered_or_released(runtime, monkeypatch):
+    r = runtime
+    other = manual_obs(r, 'running')
+    other.obs_state = ObsState.IDLE
+    r.scheduler.save_metadata(other)
+    owner = '999999:' + 'a'*32
+    repo = r.scheduler.repository
+    repo.claim(other, None, 'dig003', owner, NOW, 5)
+    monkeypatch.setattr('obs.schedule.os.kill', lambda pid, signal: None)
+    assert not transitions(r.scheduler.reconcile())
+    assert r.tm.telmodel.oda.obs_store.get_obs_by_id(other.obs_id) is None
+    repo.release(other.obs_id, 'wrong-owner', NOW)
+    with pytest.raises(AdmissionError, match='running'):
+        repo.claim(manual_obs(r, 'waiting'), None, 'dig003', r.scheduler.owner, NOW, 5)
+    assert repo.read(NOW)[1]['running']['released_at'] is None
+
+
+@pytest.mark.parametrize('metadata', ['missing', 'corrupt', 'different-dish'])
+def test_unverified_archive_never_releases_foreign_hold(runtime, metadata):
+    r = runtime
+    old = manual_obs(r, 'unverified')
+    repo = r.scheduler.repository
+    repo.claim(old, None, 'dig003', 'previous', NOW, 5)
+    if metadata == 'corrupt':
+        path = r.scheduler.metadata_path(old.obs_id)
+        path.parent.mkdir()
+        path.write_text('{incomplete')
+    elif metadata == 'different-dish':
+        old.obs_state = ObsState.ABORTED
+        old.dsh_id = 'dish004'
+        r.scheduler.save_metadata(old)
+    r.scheduler.reconcile()
+    assert r.scheduler.status['last_error']
+    assert repo.read(NOW)[1][old.obs_id]['released_at'] is None
+    with pytest.raises(AdmissionError, match='unverified'):
+        repo.claim(manual_obs(r, 'waiting'), None, 'dig003', r.scheduler.owner, NOW, 5)

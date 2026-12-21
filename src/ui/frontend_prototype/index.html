@@ -230,8 +230,10 @@
                 <div class="ost-form-grid"><label class="zk-field">Dish<select class="zk-input" name="dsh_id" required></select></label><label class="zk-field">Reservation type<select class="zk-input" name="type"><option value="BOOKING">Observation</option><option value="MAINTENANCE">Maintenance</option></select></label></div>
                 <div class="ost-form-grid"><label class="zk-field">Start (UTC)<input class="zk-input" name="start" type="datetime-local" step="3600" required></label><label class="zk-field">End (UTC)<input class="zk-input" name="end" type="datetime-local" step="3600" required></label></div>
                 <p class="zk-muted">Reserve consecutive whole hours. Select a longer interval for observations that need more than one block.</p>
-                <label class="zk-field">Observation definition (optional)<input class="zk-input" id="ost-file" type="file" accept=".json,application/json"></label>
-                <p id="ost-definition" class="zk-muted">No definition assigned. You can attach one later.</p><button type="button" class="zk-btn" id="ost-remove-definition">Remove definition</button>
+                <p id="ost-definition" class="zk-muted">No definition assigned. You can attach one later.</p>
+                <label class="zk-field"><span id="ost-file-label">Observation definition (optional)</span><input class="zk-input" id="ost-file" type="file" accept=".json,application/json"></label>
+                <div id="ost-estimate" role="status" aria-live="polite" hidden></div>
+                <button type="button" class="zk-btn" id="ost-remove-definition">Remove definition</button>
               </fieldset>
               <p id="ost-booking-meta" class="zk-muted"></p>
               <div class="zk-actions ost-dialog-actions"><button type="button" class="zk-btn" id="ost-download" hidden>Download definition</button><button type="submit" class="zk-btn is-primary" id="ost-save">Save</button><button type="button" class="zk-btn" id="ost-cancel" hidden>Cancel</button></div>
@@ -322,7 +324,7 @@
               <p id="design-availability" role="status" aria-live="polite">Loading saved dish configuration…</p>
               <p>The scheduling window starts when you submit. Telescope Manager controls acquisition and execution.</p>
               <dl id="design-summary"></dl>
-              <p class="design-help">The window includes 5 minutes per scan position for setup and slewing. This is an allowance, not an arrival prediction. TM applies its normal scheduling checks.</p>
+              <p class="design-help">Preview JSON to estimate travel from stow, integration and setup time for the selected dish at the current UTC time. TM applies its normal scheduling checks.</p>
               <button class="zk-btn" id="design-preview">Preview JSON</button>
               <button class="zk-btn is-primary" id="design-submit">Submit observation</button>
               <p class="design-help">Submitting injects this observation into the live queue.</p>

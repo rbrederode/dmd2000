@@ -104,6 +104,12 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal, 
             settings = session.get(ui + '/api/web/ost/settings', timeout=3).json()['payload']
             assert settings['environment'] == 'integration-test' and settings['execution_enabled']
             start = datetime.fromisoformat(settings['bookable_start']) + timedelta(hours=1)
+            estimate = session.post(ui + '/api/web/ost/estimate', headers=csrf_headers, timeout=5,
+                json=dict(dsh_id=design['dsh_id'], observation=definition, start=start.isoformat(),
+                          end=(start+timedelta(hours=1)).isoformat()))
+            assert estimate.status_code == 200, estimate.text
+            timing = estimate.json()['payload']
+            assert timing['total'] + timing['margin'] == 3600
             booking = {'dsh_id':settings['dishes'][0]['dsh_id'], 'title':'Independent OST booking',
                        'start':start.isoformat(), 'end':(start+timedelta(hours=1)).isoformat()}
             created = session.post(ui + '/api/web/ost/bookings', json=booking,

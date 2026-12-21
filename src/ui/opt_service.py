@@ -422,7 +422,7 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
         ost = resource.startswith('ost/')
         allowed = ((resource == 'profiles' and request.method == 'GET')
                    or (resource in ('ost/settings', 'ost/calendar') and request.method == 'GET')
-                   or (resource == 'ost/bookings' and request.method == 'POST')
+                   or (resource in ('ost/bookings', 'ost/estimate') and request.method == 'POST')
                    or (re.fullmatch(r'ost/bookings/[a-f0-9]{32}', resource) and request.method in ('GET', 'PATCH'))
                    or (re.fullmatch(r'ost/bookings/[a-f0-9]{32}/cancel', resource) and request.method == 'POST')
                    or (spectrum and (request.method == 'GET' or (resource.endswith('/signal') and request.method == 'POST')))

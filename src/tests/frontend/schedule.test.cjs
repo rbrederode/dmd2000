@@ -208,11 +208,13 @@ test('scheduled executions display the booking name, definition title and direct
   const h=harness();await new Promise(setImmediate);
   const item=h.data.telescope_model.oda.obs_store.obs_list[0];
   item.booking_id='a'.repeat(32);item.booking_title='fdfdf';
+  item.obs_id='OST-2026-12-20T190000Z-dish001-aaaaaaaa';
   await h.controller.refresh();
   const html=h.get('observations').innerHTML;
   assert.match(html,/>fdfdf<\/span>/);
   assert.match(html,/Definition: Galactic rotation/);
   assert.match(html,/View in Schedule/);
+  assert.ok(html.includes(`data-schedule-booking="${item.booking_id}"`));
   assert.match(html,/class="zk-icon-btn schedule-booking-icon"/);
   assert.match(html,/<use href="#i-calendar"/);
   assert.doesNotMatch(html,/>View in Schedule<\/a>/);

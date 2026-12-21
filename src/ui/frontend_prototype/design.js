@@ -12,7 +12,7 @@
     Up: '<path d="M12 20V4m-7 7 7-7 7 7"/>', Down: '<path d="M12 4v16m-7-7 7 7 7-7"/>',
     Remove: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>' };
   const defaults = () => ({ name: '', direction: 'ALL', pointing: 'SIDEREAL_TRACK', source: 'messier', catalogue_id: 'M1', body: 'Sun', lon: 0, lat: 0,
-    offset: -6, rate: 0.2, angle: 90, config: { feed_type: 'H3T_1420', gain: 'AUTO1', center_freq: 1420400000,
+    offset: -6, rate: 0.2, angle: 90, lead_seconds: 5, config: { feed_type: 'H3T_1420', gain: 'AUTO1', center_freq: 1420400000,
       bandwidth: 1000000, sample_rate: 2048000, integration_time: 60, spectral_resolution: 4096 } });
   function validateTarget(target, { checkSampleRateRange = true, checkFilterbankCapture = true } = {}) {
     if (!MODES[target.pointing]) throw new Error('Choose a pointing mode.');
@@ -32,6 +32,7 @@
     if (['icrs', 'galactic', 'altaz'].includes(target.source) && (!Number.isFinite(target.lon) || target.lon < 0 || target.lon > 360 || !Number.isFinite(target.lat) || target.lat < (target.source === 'altaz' ? 0 : -90) || target.lat > 90)) throw new Error('Check the coordinate ranges.');
     if (['OFFSET_SCAN', 'FIVE_POINT_SCAN'].includes(target.pointing) && !Number.isFinite(target.offset)) throw new Error('Enter an offset in degrees.');
     if (target.pointing === 'FIVE_POINT_SCAN' && (target.offset < 0 || (target.offset === 0 && target.direction !== 'C'))) throw new Error('Five-point spacing must be positive (the centre point may use zero).');
+    if (target.pointing === 'OFFSET_SCAN' && (!Number.isFinite(target.lead_seconds) || target.lead_seconds <= 0)) throw new Error('Enter a lead time greater than zero seconds.');
     if (target.pointing === 'OFFSET_SCAN' && (!Number.isFinite(target.rate) || !Number.isFinite(target.angle))) throw new Error('Enter the offset rate and position angle.');
     const fb = target.config.filter_bank;
     if (fb != null) {
@@ -95,7 +96,8 @@
         + input('lat', 'Dec / Galactic latitude / altitude (°)', 'min="-90" max="90"')
         + input('offset', 'Initial offset / five-point spacing (°)', 'min="-180" max="180"')
         + select('direction','Five-point positions',{ALL:'Full pattern: C, N, S, E, W',C:'Centre only',N:'North only',S:'South only',E:'East only',W:'West only'})
-        + input('rate', 'Offset rate (°/s)', 'min="-10" max="10"') + input('angle', 'Position angle (°)', 'min="0" max="360"');
+        + input('rate', 'Offset rate (°/s)', 'min="-10" max="10"') + input('angle', 'Position angle (°)', 'min="0" max="360"')
+        + input('lead_seconds', 'Lead time (s)', 'min="0" required');
       $('receiver-inputs').innerHTML = select('feed_type', 'Feed', Object.fromEntries(opts.feeds.map(f => [f, f])))
         + `<label class="zk-field">Gain (dB or AUTO group)<input class="zk-input" name="gain" required></label>`
         + input('center_freq', 'Centre frequency (MHz)', 'min="0.000001" required') + input('bandwidth', 'Bandwidth (MHz)', 'min="0.000001" required')
@@ -112,7 +114,7 @@
     function readEditor() {
       const result = {};
       for (const key of ['pointing', 'source', 'catalogue_id', 'body','name','direction']) result[key] = field(key).value;
-      for (const key of ['lon', 'lat', 'offset', 'rate', 'angle']) result[key] = field(key).value === '' ? NaN : Number(field(key).value);
+      for (const key of ['lon', 'lat', 'offset', 'rate', 'angle', 'lead_seconds']) result[key] = field(key).value === '' ? NaN : Number(field(key).value);
       result.config = {};
       for (const key of ['center_freq', 'bandwidth', 'sample_rate', 'integration_time', 'spectral_resolution']) result.config[key] = field(key).value === '' ? NaN : Number(field(key).value) * (['center_freq','bandwidth','sample_rate'].includes(key) ? 1e6 : 1);
       const gain = field('gain').value.trim().toUpperCase();
@@ -127,6 +129,7 @@
       return result;
     }
     function writeEditor(target) {
+      field('lead_seconds').value = defaults().lead_seconds;
       const fb = target.config.filter_bank;
       state.editorHadFilterbank = !!fb;
       field('fb_mode').value = fb ? (fb.enabled ? 'enabled' : 'disabled') : 'none';
@@ -155,13 +158,13 @@
       field('lon').closest('label').firstChild.textContent = source === 'icrs' ? 'Right ascension (°, 0–360)' : source === 'galactic' ? 'Galactic longitude (°, 0–360)' : 'Azimuth (°, 0–360)';
       field('lat').closest('label').firstChild.textContent = source === 'icrs' ? 'Declination (°, −90 to 90)' : source === 'galactic' ? 'Galactic latitude (°, −90 to 90)' : 'Altitude (°, 0–90)';
       field('lat').min = source === 'altaz' ? '0' : '-90';
-      const shown = { name:['icrs','galactic','altaz','fixed'].includes(source), search: source === 'messier', catalogue_id: source === 'messier', body: source === 'solar', lon: ['icrs','galactic','altaz'].includes(source), lat: ['icrs','galactic','altaz'].includes(source), offset: ['OFFSET_SCAN','FIVE_POINT_SCAN'].includes(mode), direction:mode === 'FIVE_POINT_SCAN', rate: mode === 'OFFSET_SCAN', angle: mode === 'OFFSET_SCAN' };
+      const shown = { name:['icrs','galactic','altaz','fixed'].includes(source), search: source === 'messier', catalogue_id: source === 'messier', body: source === 'solar', lon: ['icrs','galactic','altaz'].includes(source), lat: ['icrs','galactic','altaz'].includes(source), offset: ['OFFSET_SCAN','FIVE_POINT_SCAN'].includes(mode), direction:mode === 'FIVE_POINT_SCAN', rate: mode === 'OFFSET_SCAN', angle: mode === 'OFFSET_SCAN', lead_seconds: mode === 'OFFSET_SCAN' };
       for (const [key, show] of Object.entries(shown)) { field(key).closest('label').hidden = !show; field(key).disabled = !show; }
       const obj = state.options.catalogue.targets.find(t => t.id === field('catalogue_id').value);
       $('source-info').textContent = source === 'messier' && obj ? `ICRS: RA ${obj.ra.toFixed(5)}°, Dec ${obj.dec.toFixed(5)}°. ${obj.note || ''}` : source === 'altaz' ? 'Drift scans hold this fixed altitude and azimuth while the sky moves past.' : 'Manual coordinates are decimal degrees.';
       if (mode === 'DRIFT_SCAN' && source !== 'altaz') $('source-info').textContent += ' A fixed DRIFT dish uses its configured physical pointing. Sky coordinates identify the source and do not command tracking. A movable dish needs explicit Fixed AltAz.';
       if (source === 'fixed') $('source-info').textContent = 'Uses the selected DRIFT dish’s configured physical pointing; no target coordinates are required.';
-      $('scan-info').textContent = mode === 'FIVE_POINT_SCAN' ? 'Adds five positions in order: centre, north, south, east, west. Integration time applies to each position.' : mode === 'OFFSET_SCAN' ? `Offset at end: ${(Number(field('offset').value) + Number(field('rate').value) * Number(field('integration_time').value)).toFixed(2)}°. Position angle: 0° north–south, 90° east–west. Add a second target with a reversed rate for the return sweep.` : '';
+      $('scan-info').textContent = mode === 'FIVE_POINT_SCAN' ? 'Adds five positions in order: centre, north, south, east, west. Integration time applies to each position.' : mode === 'OFFSET_SCAN' ? `Offset at end: ${(Number(field('offset').value) + Number(field('rate').value) * Number(field('integration_time').value)).toFixed(2)}°. Position angle: 0° north–south, 90° east–west. Add a second target with a reversed rate for the return sweep. Allow time for the digitiser to settle before the dish and digitiser start together.` : '';
       if (mode === 'FIVE_POINT_SCAN' && field('direction').value !== 'ALL') $('scan-info').textContent = `Adds only the ${field('direction').selectedOptions?.[0]?.textContent || field('direction').value} position, preserving the point order of imported definitions.`;
       const configured = field('fb_mode').value !== 'none';
       $('filterbank-inputs').hidden = !configured;
@@ -170,12 +173,16 @@
     }
     function design() { return { title: $('title').value, description: $('description').value, dsh_id: $('dish').value, targets: state.targets, settings:state.settings || {} }; }
     function editorDirty() { return state.editing !== null && JSON.stringify(readEditor()) !== state.editorBaseline; }
-    function changed() { state.preview = null; $('json').hidden = true; $('download').disabled = true; state.submitted = false; update(); }
+    function changed() { state.preview = null; state.estimate = null; $('json').hidden = true; $('download').disabled = true; state.submitted = false; update(); }
     function update() {
       const count = state.targets.reduce((n,t) => n + positions(t), 0);
       const seconds = state.targets.reduce((n,t) => n + t.config.integration_time * positions(t), 0);
       $('count').textContent = state.targets.length ? `${state.targets.length} target entries · ${count} scan positions` : 'Add your first target using the form.';
-      $('summary').innerHTML = `<dt>Scan positions</dt><dd>${count}</dd><dt>Integration requested</dt><dd>${escape(seconds)} s</dd><dt>Setup/slew allowance</dt><dd>${count * 300} s</dd>`;
+      $('summary').innerHTML = `<dt>Scan positions</dt><dd>${count}</dd><dt>Integration requested</dt><dd>${escape(seconds)} s</dd>`;
+      if (state.estimate) {
+        const {integration, slew, overhead, total} = state.estimate;
+        $('summary').innerHTML += `<dt>Planned integration</dt><dd>${escape(integration)} s</dd><dt>Slewing outside LOAD</dt><dd>${escape(slew)} s</dd><dt>Other overheads</dt><dd>${escape(overhead)} s</dd><dt>Estimated total</dt><dd>${escape(total)} s</dd>`;
+      }
       const disabled = state.busy || state.blocked || state.submitted || !state.options || !state.targets.length || !$('dish').value || !$('title').value.trim() || editorDirty() || win.DmdSession?.can_edit === false;
       $('submit').disabled = disabled || state.options?.tm_connected === false; $('preview').disabled = state.busy;
       $('availability').textContent = !state.options ? 'Loading saved dish configuration…'
@@ -406,12 +413,16 @@
           try {
             const draft = JSON.parse(win.localStorage.getItem(STORAGE));
             if (draft?.version === 1 && Array.isArray(draft.targets)) {
+              for (const target of draft.targets) {
+                if (target.lead_seconds === undefined) target.lead_seconds = defaults().lead_seconds;
+              }
               draft.targets.forEach(t => validateTarget(t, {checkSampleRateRange:false,checkFilterbankCapture:false})); state.targets = draft.targets; state.settings = draft.settings || {}; $('title').value = draft.title || ''; $('description').value = draft.description || ''; $('dish').value = draft.dsh_id || '';
               if (draft.editor) writeEditor(draft.editor); message('Saved draft restored.');
             }
           } catch (_) { message('Saved draft could not be restored.'); }
         }
         if (refresh) {
+          state.estimate = null;
           if (selected && !state.options.dishes.some(d => d.dsh_id === selected)) message(`Dish ${selected} is no longer present in the saved configuration. Choose an available dish.`, true);
           else message('Dish list refreshed from saved configuration.');
         }
@@ -427,6 +438,7 @@
         return;
       }
       if (operation === 'preview') {
+        state.estimate = null;
         $('json').hidden = true; $('download').disabled = true;
         $('json-message').textContent = 'Validating observation definition…';
         if (!$('json-dialog').open) $('json-dialog').showModal();
@@ -445,7 +457,17 @@
         });
         sent = true;
         const response = await api(operation, design());
-        if (operation === 'preview') { state.preview = response.payload; $('json').textContent = JSON.stringify(state.preview,null,2); $('json').hidden = false; $('download').disabled = false; $('json-message').textContent = 'Definition validated. UTC times and observation ID are regenerated when you submit.'; message('JSON preview ready.'); }
+        if (operation === 'preview') {
+          state.preview = response.payload;
+          state.estimate = response.estimate;
+          $('json').textContent = JSON.stringify(state.preview,null,2);
+          $('json').hidden = false;
+          $('download').disabled = false;
+          const timing = state.estimate;
+          const detail = timing ? `Estimated duration ${state.preview.obs_list[0].estimated_observation_duration} (${timing.integration} s integration, ${timing.slew} s slewing, ${timing.overhead} s overhead). ${timing.warnings.join(' ')}` : '';
+          $('json-message').textContent = `Definition validated. ${detail} UTC times and observation ID are regenerated when you submit.`;
+          message('JSON preview ready.');
+        }
         else { state.submitted = true; message(`Telescope Manager accepted ${response.obs_id}. ${response.message}`); }
       } catch (error) {
         if (operation === 'preview') $('json-message').textContent = error.message;

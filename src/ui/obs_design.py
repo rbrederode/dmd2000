@@ -77,7 +77,8 @@ def import_definition(definition, now=None):
             if target.pointing.name == 'OFFSET_SCAN':
                 if target.scan is None:
                     raise ValueError(f'Target {target.tgt_idx}: offset scan parameters are missing')
-                entry.update(offset=target.scan.offset,rate=target.scan.rate,angle=target.scan.angle)
+                entry.update(offset=target.scan.offset, rate=target.scan.rate, angle=target.scan.angle,
+                             lead_seconds=target.scan.lead_seconds)
             elif target.pointing.name == 'FIVE_POINT_SCAN':
                 if target.scan is None or target.scan.direction not in (None,'C','N','S','E','W'):
                     raise ValueError(f'Target {target.tgt_idx}: five-point scan direction is missing or invalid')
@@ -203,7 +204,15 @@ def altitude_forecast(target, dish, now=None):
 
 
 def build_observation(design, dishes, now=None):
-    """Build an ordinary, model-validated ObsList, using one captured UTC time."""
+    return plan_observation(design, dishes, now)[0]
+
+
+def plan_observation(design, dishes, now=None):
+    """Build a validated ObsList and keep planning details outside the wire model."""
+    from astropy.utils import iers
+    from obs.duration import estimate_duration
+    from sdk.util.format import fmt_duration
+
     now = now or datetime.now(timezone.utc)
     title = design.get('title', '')
     description = design.get('description', '')
@@ -294,6 +303,11 @@ def build_observation(design, dishes, now=None):
         if mode == 'OFFSET_SCAN':
             target['scan'] = {'_type': 'OffsetScan', 'offset': number(entry, 'offset', -180, 180),
                               'rate': number(entry, 'rate', -10, 10), 'angle': number(entry, 'angle', 0, 360)}
+            if 'lead_seconds' in entry:
+                lead = entry['lead_seconds']
+                if type(lead) not in (int, float) or not math.isfinite(lead) or lead <= 0:
+                    raise ValueError(f'Target {entry_index+1}: enter a lead time greater than zero seconds')
+                target['scan']['lead_seconds'] = float(lead)
         for direction in directions:
             if len(targets) >= MAX_TARGETS:
                 raise ValueError(f'Observation exceeds {MAX_TARGETS} scan positions')
@@ -305,7 +319,7 @@ def build_observation(design, dishes, now=None):
             targets.append(point)
             configs.append(setup)
     # Include frequency coverage and per-integration rounding in the time budget.
-    duration = 0
+    durations = []
     scan_count = 0
     for config in configs:
         windows = config['bandwidth'] / (config['sample_rate'] * USABLE_BANDWIDTH)
@@ -320,16 +334,17 @@ def build_observation(design, dishes, now=None):
         if parsed.filter_bank is not None and parsed.filter_bank.enabled:
             for center in {scan.center_freq for scan in scans.scans}:
                 validate_filterbank_capture(parsed.filter_bank,center,parsed.sample_rate,parsed.spectral_resolution)
-        duration += scans.freq_scans * scans.scan_iterations * scans.scan_duration
-    allowance = 300 * len(targets)  # Setup/slew allowance, not an arrival prediction.
-    budget = math.ceil(duration + allowance)
+        durations.append(scans.freq_scans * scans.scan_iterations * scans.scan_duration)
+    with _ALTITUDE_LOCK, iers.conf.set_temp('auto_download', False), iers.conf.set_temp('auto_max_age', None):
+        estimate = estimate_duration(dish, targets, configs, durations, now)
+    budget = estimate['total']
     stamp = lambda dt: {'_type': 'datetime', 'value': dt.isoformat()}
     obs = {'_type': 'ObsModel', 'obs_id': obs_id, 'title': title.strip(), 'description': description,
            'dsh_id': dish['dsh_id'], 'targets': targets, 'target_configs': configs,
            'created': stamp(now), 'scheduling_block_start': stamp(now),
            'scheduling_block_end': stamp(now + timedelta(seconds=budget)),
-           'total_integration_time': duration, 'estimated_slewing_time': allowance,
-           'estimated_observation_duration': f'{budget // 3600:02d}:{budget // 60 % 60:02d}:{budget % 60:02d}'}
+           'total_integration_time': estimate['integration'], 'estimated_slewing_time': estimate['slew'],
+           'estimated_observation_duration': fmt_duration(budget)}
     for field in ('diameter', 'latitude', 'longitude', 'height'):
         obs[field] = dish.get(field, 0)
     obs['f/d_ratio'] = dish.get('fd_ratio', 0)
@@ -337,7 +352,7 @@ def build_observation(design, dishes, now=None):
     if not isinstance(settings,dict) or set(settings) - set(OBS_SETTINGS):
         raise ValueError('Invalid imported observation settings')
     obs.update(deepcopy(settings))
-    return ObsList.from_data(obs, now=now).to_dict()
+    return ObsList.from_data(obs, now=now).to_dict(), estimate
 
 
 def register_observation_design(app, web_url, web_token):
@@ -425,11 +440,11 @@ def register_observation_design(app, web_url, web_token):
                        else 'TM unavailable; observation was not sent. You can continue designing and download its JSON.')
             return jsonify(status='error', code='configuration_unavailable' if operation == 'preview' else 'not_connected', message=message), 503
         try:
-            observation = build_observation(request.get_json(), dishes)
+            observation, estimate = plan_observation(request.get_json(), dishes)
         except (ValueError, TypeError, KeyError, SchemaError, XAPIValidationFailed) as error:
             return jsonify(status='error', code='invalid_request', message=str(error)), 400
         if operation == 'preview':
-            return jsonify(status='success', payload=observation)
+            return jsonify(status='success', payload=observation, estimate=estimate)
         obs_id = observation['obs_list'][0]['obs_id']
         try:
             upstream = requests.request('POST', web_url + '/webhook', headers={'X-Webhook-Token': web_token},

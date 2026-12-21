@@ -32,7 +32,7 @@
         "instance": "Feed",
         "value": "LOAD"
       },
-      "gain": 35,
+      "gain": 43,
       "center_freq": 1420405000,
       "bandwidth": 1000000,
       "sample_rate": 6000000,
@@ -48,7 +48,7 @@
         "instance": "Feed",
         "value": "H3T_1420"
       },
-      "gain": 35,
+      "gain": 43,
       "center_freq": 1420405000,
       "bandwidth": 1000000,
       "sample_rate": 6000000,

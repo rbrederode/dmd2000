@@ -154,7 +154,8 @@ def test_snapshot_validation_reschedule_and_remove(store):
     saved = store.save(data(observation=source), DISHES, 'alice')
     snapshot = saved['observation']
     assert source == original
-    assert snapshot['obs_id'] == 'OST-' + saved['id']
+    assert snapshot['obs_id'] == 'OST-2026-02-01T130000Z-dish003-' + saved['id'][:8]
+    assert snapshot['booking_id'] == saved['id']
     assert snapshot['scheduling_block_start']['value'] == saved['start']
     assert snapshot['scheduling_block_end']['value'] == saved['end']
     assert snapshot['obs_state']['value'] == 'EMPTY'
@@ -162,6 +163,7 @@ def test_snapshot_validation_reschedule_and_remove(store):
     assert saved['source_observation'] == original
     updated = store.save({'revision':1, 'start':'2026-02-02T13:00:00Z', 'end':'2026-02-02T14:00:00Z'}, DISHES, 'alice', saved['id'])
     assert updated['observation']['scheduling_block_start']['value'] == updated['start']
+    assert updated['observation']['obs_id'] == 'OST-2026-02-02T130000Z-dish003-' + saved['id'][:8]
     removed = store.save({'revision':2, 'observation':None}, DISHES, 'alice', saved['id'])
     assert not removed['has_observation']
 
@@ -231,3 +233,137 @@ def test_web_api_without_tm_and_profile_guard(ost_api):
     assert client.get(url,headers=headers).json['payload']['booking']['status'] == 'CANCELLED'
     assert client.get('/api/ost/calendar?start=bad&end=bad',headers=headers).status_code == 400
     assert not list(Path(app.config['OST_DATABASE']).parent.glob('*-obs.json'))
+
+
+def test_estimate_recalculates_for_booking_and_matches_save(ost_api):
+    app, client, headers = ost_api
+    start = datetime.fromisoformat(client.get('/api/ost/settings', headers=headers).json['payload']['bookable_start'])
+    body = dict(observation=definition(), dsh_id='dish003', start=start.isoformat(),
+                end=(start+timedelta(hours=1)).isoformat())
+    assert client.post('/api/ost/estimate', json=body).status_code == 401
+    result = client.post('/api/ost/estimate', json=body, headers=headers)
+    assert result.status_code == 200, result.json
+    timing = result.json['payload']
+    assert timing['total'] == timing['integration'] + timing['slew'] + timing['overhead']
+    assert timing['margin'] == 3600 - timing['total']
+    body['observation']['target_configs'][0]['integration_time'] = 3600
+    over = client.post('/api/ost/estimate', json=body, headers=headers).json['payload']
+    assert over['margin'] < 0
+    from sdk.util.format import fmt_duration
+    rejected = client.post('/api/ost/bookings', json=dict(body, title='Test'), headers=headers)
+    assert rejected.status_code == 400
+    assert 'exceeds the booking by ' + fmt_duration(-over['margin']) in rejected.json['message']
+    body['end'] = (start+timedelta(hours=2)).isoformat()
+    saved = client.post('/api/ost/bookings', json=dict(body, title='Test'), headers=headers)
+    assert saved.status_code == 201, saved.json
+    assert saved.json['payload']['booking']['observation']['estimated_observation_duration'] == fmt_duration(over['total'])
+
+
+def test_readable_id_uses_utc_and_follows_dish_assignment(store):
+    source = definition()
+    booking = data(observation=source)
+    booking.update(start='2026-02-01T14:00:00+01:00', end='2026-02-01T15:00:00+01:00')
+    saved = store.save(booking, DISHES, 'alice')
+    assert saved['observation']['obs_id'] == 'OST-2026-02-01T130000Z-dish003-' + saved['id'][:8]
+    source['dsh_id'] = 'dish001'
+    moved = store.save(dict(revision=1, dsh_id='dish001', observation=source),
+                       [dict(DISHES[0], dsh_id='dish001')], 'alice', saved['id'])
+    assert moved['observation']['obs_id'] == 'OST-2026-02-01T130000Z-dish001-' + saved['id'][:8]
+    assert moved['observation']['booking_id'] == saved['id']
+
+
+def test_legacy_id_survives_edit(store):
+    saved = store.save(data(observation=definition()), DISHES, 'alice')
+    legacy = saved['observation']
+    legacy['obs_id'] = 'OST-' + saved['id']
+    with store.connection(write=True) as db:
+        db.execute('UPDATE ost_reservations SET definition_json=? WHERE id=?', (json.dumps(legacy), saved['id']))
+    edited = store.save(dict(revision=1, title='Renamed'), DISHES, 'alice', saved['id'])
+    assert edited['observation']['obs_id'] == legacy['obs_id']
+
+
+def test_short_id_collision_across_environments(store, monkeypatch):
+    ids = iter(['12345678' + 'a'*24, '12345678' + 'b'*24])
+    monkeypatch.setattr('obs.ost.uuid4', lambda: SimpleNamespace(hex=next(ids)))
+    first = store.save(data(observation=definition()), DISHES, 'alice')
+    other = OSTStore(store.path, 'secondary', clock=lambda: NOW)
+    second = other.save(data(observation=definition()), DISHES, 'alice')
+    assert first['observation']['obs_id'].endswith('-12345678')
+    assert second['observation']['obs_id'].endswith('-bbbbbbbb')
+    edited = other.save(dict(revision=1, title='Other'), DISHES, 'alice', second['id'])
+    assert edited['observation']['obs_id'] == second['observation']['obs_id']
+
+
+def test_definition_filename_persists_through_edits_and_clears_on_removal(store):
+    saved = store.save(data(observation=definition(), source_filename='Solar drive 01.json'), DISHES, 'alice')
+    identifier = saved['id']
+    reopened = OSTStore(store.path, clock=lambda: NOW)
+    assert reopened.get(identifier)['source_filename'] == 'Solar drive 01.json'
+    moved = reopened.save(dict(revision=1, start='2026-02-02T13:00:00Z', end='2026-02-02T14:00:00Z'),
+                          DISHES, 'alice', identifier)
+    assert moved['source_filename'] == 'Solar drive 01.json'
+    replaced = reopened.save(dict(revision=2, observation=definition(), source_filename='new.json'),
+                             DISHES, 'alice', identifier)
+    assert replaced['source_filename'] == 'new.json'
+    removed = reopened.save(dict(revision=3, observation=None), DISHES, 'alice', identifier)
+    assert removed['source_filename'] is None
+
+
+@pytest.mark.parametrize('name', ['../test.json', r'C:\folder\test.json', '', 'bad\nname.json', 123])
+def test_definition_filename_rejects_paths_and_invalid_names(store, name):
+    with pytest.raises(OSTError, match='filename'):
+        store.save(data(observation=definition(), source_filename=name), DISHES, 'alice')
+
+
+def test_existing_reservation_upgrade_preserves_source(store):
+    saved = store.save(data(observation=definition()), DISHES, 'alice')
+    with store.connection(write=True) as db:
+        db.execute('ALTER TABLE ost_reservations DROP COLUMN source_filename')
+        db.execute('PRAGMA user_version=1')
+    restored = store.get(saved['id'])
+    assert restored['source_filename'] is None
+    assert restored['source_observation'] == saved['source_observation']
+    assert restored['observation'] == saved['observation']
+
+
+def test_calendar_and_details_use_archived_execution_status(ost_api, tmp_path):
+    from web.profiles import ProfileManager
+    app, client, headers = ost_api
+    runtime = app.extensions['web_application']
+    runtime.profile_manager = ProfileManager(runtime.profile_dir, str(tmp_path / 'archive'))
+    settings = client.get('/api/ost/settings', headers=headers).json['payload']
+    start = datetime.fromisoformat(settings['bookable_start']) + timedelta(hours=1)
+    interval = dict(start=start.isoformat(), end=(start+timedelta(hours=1)).isoformat())
+    response = client.post('/api/ost/bookings', headers=headers, json=dict(
+        title='Survey', dsh_id='dish003', observation=definition(), **interval))
+    assert response.status_code == 201, response.json
+    booking = response.json['payload']['booking']
+    obs = booking['observation']
+
+    def check(expected):
+        calendar = client.get('/api/ost/calendar', query_string=interval, headers=headers).json['payload']
+        details = client.get('/api/ost/bookings/' + booking['id'], headers=headers).json['payload']['booking']
+        row, = calendar['reservations']
+        assert 'observation' not in row and 'source_observation' not in row
+        assert row['status'] == details['status'] == 'BOOKED'
+        assert row.get('execution_status') == details.get('execution_status') == expected
+        assert any(not slot['available'] for slot in calendar['slots'] if slot['dsh_id'] == 'dish003')
+
+    check(None)
+    archive = tmp_path / 'archive' / 'survey'
+    archive.mkdir(parents=True)
+    path = archive / (obs['obs_id'] + '-obs.json')
+    path.write_text('{incomplete')
+    check(None)
+    obs['obs_state'] = {'value': 'ABORTED'}
+    path.write_text(json.dumps(dict(obs, booking_id='other')))
+    check(None)
+    path.write_text(json.dumps(obs))
+    check('ABORTED')
+    obs['obs_state'] = 9
+    path.write_text(json.dumps(obs))
+    check('FAULT')
+    obs['obs_state'] = {'value':'IDLE'}
+    obs['tgt_idx'] = len(obs['target_configs'])
+    path.write_text(json.dumps(obs))
+    check('COMPLETE')

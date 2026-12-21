@@ -11,9 +11,11 @@ from sdk.env.events import ResponseEvent
 logger = logging.getLogger(__name__)
 
 
-def list_observations(store, service="WEB"):
+def list_observations(store, service="WEB", *, bookings=None):
     """Recursively return metadata and relative folders, skipping symbolic links."""
     try:
+        filenames = ({obs_id.replace(':', '') + '-obs.json': obs_id for obs_id in bookings}
+                     if bookings is not None else None)
         root = Path(store).expanduser().resolve(strict=True)
         if not root.is_dir():
             raise NotADirectoryError
@@ -28,6 +30,7 @@ def list_observations(store, service="WEB"):
             dirs[:] = [name for name in dirs if not (parent / name).is_symlink()]
             paths.extend(parent / name for name in files
                          if name.endswith('-obs.json')
+                         and (filenames is None or name in filenames)
                          and not (parent / name).is_symlink()
                          and (parent / name).is_file())
         paths.sort(key=lambda path: path.relative_to(root).as_posix())
@@ -43,6 +46,12 @@ def list_observations(store, service="WEB"):
             data = json.loads(path.read_text(encoding='utf-8'))
             if not isinstance(data, dict) or data.get('_type') != 'ObsModel':
                 raise ValueError('Expected observation metadata')
+            if bookings is not None:
+                obs_id = filenames[path.name]
+                booking = bookings[obs_id]
+                if (data.get('obs_id') != obs_id or data.get('dsh_id') != booking['dsh_id']
+                        or data.get('booking_id') not in (None, booking['id'])):
+                    continue
             def value(field):
                 raw = data.get(field)
                 return raw.get('value') if isinstance(raw, dict) else raw

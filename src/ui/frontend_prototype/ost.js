@@ -5,6 +5,22 @@
   const iso = value => new Date(value).toISOString();
   const inputTime = value => iso(value).slice(0, 16);
   const timestamp = value => iso(value).slice(0, 16).replace('T', ' ');
+  const duration = seconds => [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60]
+    .map(part => String(part).padStart(2,'0')).join(':');
+
+  function reservationStatus(booking) {
+    if (booking.status === 'CANCELLED') return 'Cancelled';
+    if (['COMPLETE', 'ABORTED', 'FAULT'].includes(booking.execution_status)) return booking.execution_status;
+    if (!booking.window_ended) return 'Booked';
+    return booking.has_observation ? 'Window ended · execution unconfirmed' : 'Window ended';
+  }
+
+  function statusCell(booking) {
+    const text = reservationStatus(booking);
+    if (text === 'COMPLETE') return '<span class="zk-chip is-live">COMPLETE</span>';
+    if (text === 'ABORTED' || text === 'FAULT') return `<span class="zk-chip is-bad">${text}</span>`;
+    return escape(text);
+  }
 
   async function requestApi(resource, method = 'GET', body, profile) {
     const headers = {Accept: 'application/json'};
@@ -28,7 +44,7 @@
     const $ = id => doc.getElementById('ost-' + id);
     if (!$('workspace')) return;
     const form = $('form'), field = name => form.elements.namedItem(name);
-    const state = {settings:null, calendar:null, booking:null, observation:undefined, busy:false, revealing:false};
+    const state = {settings:null, calendar:null, booking:null, observation:undefined, filename:null, busy:false, revealing:false};
     const canEdit = () => win.DmdSession?.can_edit === true;
     const editable = () => canEdit() && (!state.booking || (state.booking.status === 'BOOKED' && Date.parse(state.booking.start) > Date.now()));
     const message = (text, error=false, target='message') => {
@@ -83,7 +99,7 @@
       }
       $('calendar').innerHTML = html + '</tbody>';
       const rows = calendar.reservations.filter(r => $('show-cancelled').checked || r.status !== 'CANCELLED');
-      $('reservations').innerHTML = rows.map(r => `<tr><td><strong>${escape(r.title)}</strong><small>${escape(({BOOKING:'Observation',MAINTENANCE:'Maintenance'})[r.type] || r.type)}</small></td><td>${escape(r.dsh_id)}</td><td>${escape(timestamp(r.start))}</td><td>${escape(timestamp(r.end))}</td><td>${escape(r.owner)}</td><td>${r.has_observation ? 'Assigned' : '—'}</td><td>${r.status === 'CANCELLED' ? 'Cancelled' : r.window_ended ? 'Window ended · execution unconfirmed' : 'Booked'}</td><td><button class="zk-btn is-sm" type="button" data-ost-booking="${r.id}">Details</button></td></tr>`).join('') || '<tr><td colspan="8" class="zk-muted">' + (allDishes ? 'No reservations this week.' : 'No reservations for this dish this week.') + '</td></tr>';
+      $('reservations').innerHTML = rows.map(r => `<tr><td><strong>${escape(r.title)}</strong><small>${escape(({BOOKING:'Observation',MAINTENANCE:'Maintenance'})[r.type] || r.type)}</small></td><td>${escape(r.dsh_id)}</td><td>${escape(timestamp(r.start))}</td><td>${escape(timestamp(r.end))}</td><td>${escape(r.owner)}</td><td>${r.has_observation ? 'Assigned' : '—'}</td><td>${statusCell(r)}</td><td><button class="zk-btn is-sm" type="button" data-ost-booking="${r.id}">Details</button></td></tr>`).join('') || '<tr><td colspan="8" class="zk-muted">' + (allDishes ? 'No reservations this week.' : 'No reservations for this dish this week.') + '</td></tr>';
     }
     async function load(requestedDish) {
       if (state.busy) return;
@@ -115,10 +131,43 @@
         message(error.message, true);
       } finally { state.busy = false; render(); controls(); }
     }
+    let estimateRequest = 0;
+    async function estimate() {
+      const id = ++estimateRequest;
+      const box = $('estimate');
+      const observation = state.observation === undefined ? state.booking?.source_observation : state.observation;
+      box.hidden = !observation || !editable() || field('type').value === 'MAINTENANCE';
+      if (box.hidden) return;
+      const start = field('start').value + ':00Z', end = field('end').value + ':00Z';
+      if (!(Date.parse(start) < Date.parse(end))) {
+        box.textContent = 'Select a valid UTC interval to estimate the duration.';
+        return;
+      }
+      box.textContent = 'Estimating duration…';
+      try {
+        const result = await api('estimate', 'POST', {observation, start, end, dsh_id:field('dsh_id').value}, state.settings.profile);
+        if (id !== estimateRequest) return;
+        const {integration, slew, overhead, total, margin, rotation_speed, warnings} = result;
+        const rows = [['Integration (including LOAD)',integration], ['Slewing outside LOAD',slew], ['Other overheads',overhead]];
+        box.innerHTML = `<strong>Estimated duration ${duration(total)}</strong>
+          <dl>${rows.map(([label,value]) => `<dt>${label}</dt><dd>${duration(value)}</dd>`).join('')}</dl>
+          <strong class="${margin < 0 ? 'is-error' : ''}">${margin < 0 ? 'Overrun' : 'Booking margin'} ${duration(Math.abs(margin))}</strong>
+          <p class="zk-muted">${rotation_speed ? 'From stow at ' + escape(rotation_speed) + '°/s' : 'Fixed dish'} · HH:MM:SS</p>
+          ${warnings.map(w => `<p class="is-error">${escape(w)}</p>`).join('')}`;
+      } catch (error) {
+        if (id === estimateRequest) box.textContent = error.message;
+      }
+    }
     function definitionLabel() {
       const assigned = state.observation !== undefined ? state.observation !== null : state.booking?.has_observation;
-      $('definition').textContent = assigned ? 'Observation definition assigned. A validated snapshot is saved with the booking.' : 'No definition assigned. You can attach one later.';
+      const filename = state.observation === undefined ? state.booking?.source_filename : state.filename;
+      const title = state.booking?.observation?.title;
+      $('definition').textContent = !assigned ? 'No definition assigned. You can attach one later.'
+        : filename ? (state.observation === undefined ? 'Original filename · ' : 'Selected file · ') + filename
+        : (title || 'Observation definition assigned') + ' · Original filename unavailable';
+      $('file-label').textContent = assigned ? 'Replace definition' : 'Observation definition (optional)';
       $('remove-definition').hidden = !assigned;
+      estimate();
     }
     function openNew(start, dishId) {
       if (!canEdit() || !state.settings || state.busy) return;
@@ -144,9 +193,8 @@
         $('dialog-title').textContent = 'Reservation details';
         $('cancel').hidden = !editable();
         $('download').hidden = !booking.has_observation;
-        $('booking-meta').textContent = 'Owner: ' + booking.owner + ' · ' + booking.status + ' · revision ' + booking.revision
-          + (booking.observation?.obs_id ? ' · Observation ID: ' + booking.observation.obs_id : '')
-          + (booking.window_ended ? ' · Window ended; execution unconfirmed' : '');
+        $('booking-meta').textContent = 'Owner: ' + booking.owner + ' · ' + reservationStatus(booking) + ' · revision ' + booking.revision
+          + (booking.observation?.obs_id ? ' · Observation ID: ' + booking.observation.obs_id : '');
         $('history').hidden = false;
         $('history-list').innerHTML = booking.history.map(h => `<li>${escape(timestamp(h.timestamp))} UTC · ${escape(h.action)} · ${escape(h.actor)}</li>`).join('');
         message(editable() ? '' : 'This reservation is read only.', false, 'form-message');
@@ -174,6 +222,7 @@
       const body = Object.fromEntries(['title','dsh_id','type'].map(name => [name, field(name).value]));
       for (const name of ['start','end']) body[name] = field(name).value + ':00Z';
       if (state.observation !== undefined) body.observation = state.observation;
+      if (state.observation) body.source_filename = state.filename;
       if (state.booking) body.revision = state.booking.revision;
       state.busy = true; controls();
       try {
@@ -199,6 +248,7 @@
         if (file.size > 900000) throw new Error('Choose a JSON definition smaller than 900 KB.');
         state.observation = JSON.parse(await file.text());
         if (!state.observation || typeof state.observation !== 'object') throw new Error('Choose an observation JSON object or list.');
+        state.filename = file.name;
         message('Loaded ' + file.name + '. Save to validate and assign it.',false,'form-message');
       } catch (error) { state.observation = undefined; message(error.message,true,'form-message'); }
       finally { state.busy = false; definitionLabel(); controls(); }
@@ -211,7 +261,7 @@
     $('download').addEventListener('click', () => {
       if (!state.booking?.observation) return;
       const url = URL.createObjectURL(new Blob([JSON.stringify(state.booking.observation,null,2)],{type:'application/json'}));
-      const link = doc.createElement('a'); link.href=url; link.download='OST-' + state.booking.id + '.json'; link.click();
+      const link = doc.createElement('a'); link.href=url; link.download=state.booking.observation.obs_id + '.json'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
     $('close').addEventListener('click', () => { if (!state.busy) $('dialog').close(); });
@@ -225,6 +275,7 @@
     });
     $('refresh').addEventListener('click', load);
     $('dish').addEventListener('change', load); $('date').addEventListener('change', load);
+    for (const name of ['start','end','dsh_id']) field(name).addEventListener('change', estimate);
     field('dsh_id').addEventListener('change', async () => {
       if (state.busy) return;
       const selected = field('dsh_id').value;

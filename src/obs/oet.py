@@ -29,8 +29,6 @@ logger = logging.getLogger(__name__)
 
 class ObservationExecutionTool:
 
-    OFFSET_START_LEAD_SECONDS = 5.0
-
     def __init__(self, telmodel:TelescopeModel, tm:"TelescopeManager"):
         
         # Lock for thread-safe allocation of shared resources
@@ -1059,7 +1057,13 @@ class ObservationExecutionTool:
                     # their arrival order at the two independent processes.
                     if any(timer.active for timer in Timer.manager.get_timers_by_keyword(f"{dig_model.dig_id}_req_timer")):
                         return False
-                    start = datetime.now(timezone.utc) + timedelta(seconds=self.OFFSET_START_LEAD_SECONDS)
+                    lead = target.scan.lead_seconds
+                    settle = dig_model.sdr_config.get('settle_seconds')
+                    if isinstance(settle, (int, float)) and lead <= settle:
+                        logger.warning("Observation %s offset target %s start lead %g s leaves no margin "
+                                       "for %s settling time of %g s.", obs.obs_id, obs.tgt_idx,
+                                       lead, dig_model.dig_id, settle)
+                    start = datetime.now(timezone.utc) + timedelta(seconds=lead)
                     target.scan.start = start
                     instruction['start_utc'] = start.isoformat()
                     action = self.tm.update_dsh_configuration({}, {
