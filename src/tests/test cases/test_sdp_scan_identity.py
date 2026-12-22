@@ -104,13 +104,25 @@ def test_same_identity_reuses_pending_scan(setup_sdp):
     assert sdp.sdp_model.scans_created == 0 and sdp.sdp_model.scans_aborted == 0
 
 
-@pytest.mark.parametrize('old', [dict(obs_id='ODT-test',tgt_idx=6,freq_scan=0),
-                                  dict(obs_id='ODT-old',tgt_idx=7,freq_scan=0),
-                                  dict(obs_id='ODT-test',tgt_idx=7,freq_scan=1)])
-def test_late_packet_cannot_abort_or_modify_current_scan(setup_sdp, old):
+def test_late_target_packet_cannot_start_scheduled_scan(setup_sdp):
     sdp, dig = setup_sdp
-    current = pending_scan(sdp, target=7)
-    samples(sdp, dig, scanning=old)
+    dig.scanning = dict(obs_id='OST-test', tgt_idx=26, freq_scan=0)
+    samples(sdp, dig, counter=100, scanning=dict(dig.scanning, tgt_idx=25))
+    assert sdp.sky_q.empty() and sdp.sdp_model.scans_created == 0
+
+    samples(sdp, dig, counter=103)
+    scan, = sdp.sky_q.queue
+    assert scan.scan_model.start_idx == 103 and scan.scan_model.scan_iter == 0
+    assert scan.loaded_secs == [True, False, False]
+
+
+@pytest.mark.parametrize('prefix', ['ODT', 'OST'])
+@pytest.mark.parametrize('old', [dict(tgt_idx=6), dict(obs_id='previous'), dict(freq_scan=1)])
+def test_late_packet_cannot_abort_or_modify_current_scan(setup_sdp, prefix, old):
+    sdp, dig = setup_sdp
+    dig.scanning = dict(dig.scanning, obs_id=f'{prefix}-test')
+    current = pending_scan(sdp, obs_id=dig.scanning['obs_id'], target=7)
+    samples(sdp, dig, scanning={**dig.scanning, **old})
     assert current.get_status() == ScanState.WIP and not np.any(current.loaded_secs)
     assert sdp.sdp_model.scans_aborted == 0 and sdp.sdp_model.scans_created == 0
 

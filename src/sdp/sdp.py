@@ -274,11 +274,11 @@ class SDP(App):
                 tgt_idx = digitiser.scanning.get('tgt_idx') if isinstance(digitiser.scanning, dict) else None
                 freq_scan = digitiser.scanning.get('freq_scan') if isinstance(digitiser.scanning, dict) else None
 
-                odt_initiated = obs_id[:3].upper() == "ODT" if isinstance(obs_id, str) and len(obs_id) >= 3 else False
+                require_scan_identity = isinstance(obs_id, str) and obs_id[:3].upper() in ("ODT", "OST")
 
                 # Discard digitiser samples if the SDP scan configuration does not match the sample metadata
                 # Respond with success to avoid triggering retries from the digitiser, but log a warning and discard the samples
-                if not digitiser.scanning or (odt_initiated and digitiser.scanning != scanning) or center_freq != digitiser.center_freq or \
+                if not digitiser.scanning or (require_scan_identity and digitiser.scanning != scanning) or center_freq != digitiser.center_freq or \
                     sample_rate != digitiser.sample_rate or gain != digitiser.gain or load != digitiser.load_active:
                     
                     diff = self._diff_dig_metadata(digitiser, meta_dict)

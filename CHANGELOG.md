@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- SDP now checks the observation, target and frequency scan identity for scheduled OST samples just as it does for ODT. Late samples from a previous target can no longer start or update the next scheduled scan.
+
 - Document provider-neutral internet access for the remote console, webhook API and SSH, including tunnels, routes, application policies, service logs and origin troubleshooting.
 
 - Allow an explicitly configured HTTPS console origin through a loopback reverse proxy, retaining login, roles and same-origin/CSRF checks. Configure the distribution console for console.dmd2000.org and secure its proxied cookies.
