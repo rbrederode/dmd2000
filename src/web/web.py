@@ -150,9 +150,9 @@ class WebServer(App):
                 self._telescope_cache = TelescopeModelCache()
             return self._telescope_cache
 
-    def telescope_model_response(self, refresh=False):
+    def telescope_model_response(self, refresh=False, known_snapshot=None):
         if not refresh:
-            return self._model_cache().response(self.tm_connected)
+            return self._model_cache().response(self.tm_connected, known_snapshot)
         future = Future()
         cache = self._model_cache()
         def request_snapshot():

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fix distribution launch definitions to pass the distribution profile instead of rotation, so dig003 uses its configured Airspy streaming backend.
 
+- Executions and Status now identify stale TM snapshots without displaying browser abort errors. The browser and WEB allow 15 seconds for delivery after the usual 30-second update interval. WEB-reported failures still appear immediately.
+
+- Allow 30 seconds for browser model downloads and proxy reads. Executions and Status share overlapping automatic requests, reuse unchanged models with current status metadata and receive gzip-compressed snapshots when supported.
+
 - Show confirmed COMPLETE, ABORTED and FAULT outcomes in the weekly Schedule list and reservation details using the selected profile's observation archive. Keep booking and availability rules unchanged.
 
 - Show the original observation definition filename in OST reservation details. Keep it through booking edits and rescheduling, and update it when the file is replaced.

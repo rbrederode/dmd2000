@@ -1,7 +1,9 @@
 """One timer-driven model snapshot supplies every WEB status caller."""
 
 from datetime import datetime, timezone
+import gzip
 import importlib.util
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -82,8 +84,10 @@ def test_cache_retains_stale_snapshot_on_timeout_disconnect_and_age(monkeypatch)
     cache = TelescopeModelCache()
     assert cache.response(False).code == 'model_unavailable'
     complete(cache)
-    later = cache.received_monotonic + 36
+    later = cache.received_monotonic + 45
     monkeypatch.setattr(module.time, 'monotonic', lambda: later)
+    assert cache.response(True).payload['stale'] is False
+    later += 0.001
     assert cache.response(True).payload['stale'] is True
     request = cache.poll(True, 1).msgs_to_remote[0]
     cache.timeout(tm_web.get_request_id(request.get_json_api_header()))
@@ -135,8 +139,18 @@ def test_web_model_cache_http_auth_and_repeated_reads_do_not_query_tm(monkeypatc
         response = client.get('/api/telescope/model', headers=headers)
         assert response.status_code == 200 and response.json['payload']['stale'] is False
     assert web.queue.empty()
+    headers['X-Telescope-Snapshot'] = response.json['payload']['snapshot_id']
+    cached = client.get('/api/telescope/model', headers=headers).json['payload']
+    assert cached['model_unchanged'] and 'telescope_model' not in cached
+    assert cached['stale_after_seconds'] == 45 and cached['age_seconds'] >= 0
     web.tm_endpoint.connected = False
-    assert client.get('/api/telescope/model', headers=headers).json['payload']['stale'] is True
+    disconnected = client.get('/api/telescope/model', headers=headers).json['payload']
+    assert disconnected['stale'] and not disconnected['tm_connected']
+    assert disconnected['model_unchanged'] and 'telescope_model' not in disconnected
+    web.tm_endpoint.connected = True
+    complete(web._model_cache())
+    updated = client.get('/api/telescope/model', headers=headers).json['payload']
+    assert updated['snapshot_id'] != cached['snapshot_id'] and updated['telescope_model']
     web.telescope_model_response = Mock(return_value=ResponseEvent('success', 'Fresh snapshot', payload={'telescope_model': {'fresh': True}}))
     fresh = client.get('/api/telescope/model?refresh=1', headers=headers)
     assert fresh.status_code == 200 and fresh.json['payload']['telescope_model']['fresh']
@@ -229,7 +243,19 @@ def test_ui_bridge_forwards_explicit_refresh_parameter(tmp_path, monkeypatch):
     app = opt_service.create_app([tmp_path], tmp_path/'cache', web_token='test')
     try:
         client = app.test_client()
-        assert client.get('/api/web/telescope/model?refresh=1').status_code == 200
+        headers = {'X-Telescope-Snapshot': 'old', 'Accept-Encoding': 'gzip'}
+        model = {'telescope_model': {'rows': ['example'] * 1000}}
+        request.return_value.json = lambda: {'status': 'success', 'message': 'OK', 'payload': model}
+        result = client.get('/api/web/telescope/model', headers=headers)
+        assert request.call_args.kwargs['timeout'] == (3, 30)
+        assert request.call_args.kwargs['headers']['X-Telescope-Snapshot'] == 'old'
+        assert result.headers['Content-Encoding'] == 'gzip'
+        assert 'Accept-Encoding' in result.vary
+        assert json.loads(gzip.decompress(result.data))['payload'] == model
+        plain = client.get('/api/web/telescope/model', headers={'Accept-Encoding': 'gzip;q=0'})
+        assert 'Content-Encoding' not in plain.headers and plain.json['payload'] == model
+        assert client.get('/api/web/telescope/model?refresh=1', headers=headers).status_code == 200
+        assert 'X-Telescope-Snapshot' not in request.call_args.kwargs['headers']
         assert request.call_args.kwargs['params'] == {'refresh':'1'}
         assert request.call_args.kwargs['timeout'] == (3, 30)
         request.reset_mock()

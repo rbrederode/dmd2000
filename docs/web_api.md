@@ -1106,13 +1106,22 @@ temporary WEB outages. If a configuration refresh fails, the tooltip identifies
 the retained location as the last loaded value.
 
 Timeouts and disconnects retain the last successful snapshot and mark it stale.
-A cache older than 35 seconds is also marked stale. A valid cached response,
+A cache older than 45 seconds is also marked stale. A valid cached response,
 including a stale snapshot, returns HTTP 200; before the first snapshot the
 endpoint returns 503 with code `model_unavailable`. Late/duplicate responses
 cannot replace a newer query result. Reconnection requests a fresh model
 immediately. The endpoint is authenticated, traced and has a separate 120/minute
 limit so routine frontend polling does not consume the configuration API's
 100/hour limit. Responses are not browser-cacheable.
+
+Clients can send the last successful payload's `snapshot_id` in the
+`X-Telescope-Snapshot` request header. If it still matches, WEB returns HTTP 200
+with `model_unchanged: true` and omits `telescope_model`. The browser reuses
+only the model and applies the current age, `stale_after_seconds`, connection
+state and error information from every response. A new snapshot, missing header
+or explicit refresh returns the full model on success. The UI bridge forwards
+the header on automatic polls and applies gzip to responses of at least 1 KiB
+when the client accepts gzip and compression reduces the size.
 
 The frontend Status overview and selected application pane use this snapshot;
 Config profile selection does not change the TM connection or live profile.

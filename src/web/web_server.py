@@ -543,7 +543,10 @@ def telescope_model():
         return jsonify(ResponseEvent('error', 'Telescope model cache is unavailable', code='model_unavailable').to_dict()), 503
     if set(request.args) - {'refresh'} or request.args.get('refresh', '0') not in ('0', '1'):
         return jsonify(ResponseEvent('error', 'Use refresh=1 to request a fresh snapshot', code='invalid_request').to_dict()), 400
-    result = runtime.telescope_model_response(refresh=True) if request.args.get('refresh') == '1' else runtime.telescope_model_response()
+    if request.args.get('refresh') == '1':
+        result = runtime.telescope_model_response(refresh=True)
+    else:
+        result = runtime.telescope_model_response(known_snapshot=request.headers.get('X-Telescope-Snapshot'))
     response = jsonify(result.to_dict())
     response.status_code = 200 if result.status == 'success' else 503
     response.headers['Cache-Control'] = 'no-store'

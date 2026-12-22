@@ -74,7 +74,9 @@ test('model adapter includes every digitiser and WEB and retains zero/false data
   assert.equal(percent(null), '—');
 });
 
-test('selectable application pane refreshes in place and marks retained data stale on outages', async () => {
+test('selectable application pane refreshes in place and marks retained data stale on outages', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   const elements = new Map();
   const get = (id) => { if (!elements.has(id)) elements.set(id, new Element()); return elements.get(id); };
   const doc = { getElementById: get, querySelector: (key) => get(key) };
@@ -115,9 +117,12 @@ test('selectable application pane refreshes in place and marks retained data sta
   assert.equal(controller.state.selected, 'tm:tm001');
   assert.match(get('status-detail-content').innerHTML, /Queue size<\/span><strong>8<\/strong>/);
   online = false; await controller.refresh();
+  assert.equal(controller.state.data.stale, false);
+  now += 43001; // The snapshot was already two seconds old.
+  await controller.refresh();
   assert.equal(controller.state.data.stale, true);
   assert.match(get('status-detail-subtitle').textContent, /Stale/);
-  assert.match(get('status-connection').textContent, /unavailable/);
+  assert.match(get('status-connection').textContent, /TM snapshot stale/);
   assert.equal(get('status-connection').hidden, false);
   assert.match(get('status-freshness').className, /zk-chip is-warn/);
   assert.match(get('status-detail-subtitle').className, /zk-chip is-warn/);
@@ -205,8 +210,11 @@ test('percentage trends retain the last change across equal reports and hide unk
   assert.match(row('tm:tm001'), /is-unchanged/);
   online = false;
   await controller.refresh();
-  assert.doesNotMatch(row('tm:tm001'), /status-percentage-trend|90.00%|95.00%/);
+  assert.match(row('tm:tm001'), /is-unchanged/);
   online = true;
+  payload.stale = true;
+  await controller.refresh();
+  assert.doesNotMatch(row('tm:tm001'), /status-percentage-trend|90.00%|95.00%/);
   payload.stale = false;
   model.tel_mgr.ws_connected = en('NOT_ESTABLISHED');
   await controller.refresh();
@@ -1087,8 +1095,8 @@ test('Engineering Refresh waits for a fresh TM snapshot and resets the displayed
   assert.equal(calls.at(-1), '/api/web/telescope/model');
   fail = true;
   await get('status-refresh').emit('click');
-  assert.match(get('status-freshness').textContent, /timed out.*last snapshot as stale/);
-  assert.equal(controller.state.data.stale, true);
+  assert.match(get('status-freshness').textContent, /could not refresh the TM snapshot from WEB/);
+  assert.equal(controller.state.data.stale, false);
   assert.equal(get('status-refresh').disabled, false);
 });
 

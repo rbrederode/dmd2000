@@ -586,10 +586,13 @@ duration and first/last sample UTC. The current scan is highlighted without
 replacing its reported status. Before TM prepares scans, an explicit message
 appears instead of an invented scan plan.
 
-The browser checks the shared cache every five seconds; WEB requests new TM
-snapshots every thirty seconds. Refresh rereads that cache. Expanded observations,
-keyboard focus and scroll positions survive updates. Stale/unavailable data are
-labelled, and the last successful snapshot remains visible during outages.
+The browser checks the shared cache every five seconds. WEB requests new TM
+snapshots every thirty seconds. Refresh requests a fresh TM snapshot via WEB.
+Executions and Status keep the last snapshot visible if a browser request times
+out. They warn when its age exceeds 45 seconds, allowing 15 seconds for
+delivery. Rereading the same cached snapshot does not restart the countdown.
+WEB can also report stale data or a TM disconnection immediately. Expanded
+observations, keyboard focus and scroll positions survive updates.
 
 Completed observations can remain IDLE in the model, so completed scan lists and
 the execution target cursor are also checked before including an observation.
@@ -626,7 +629,11 @@ console's authenticated `/api/web/telescope/model` bridge. WEB requests the full
 serialized model from TM immediately on connection and every 30 seconds using
 its event/timer framework. Browser sessions share that cache; selecting an app or
 refreshing the frontend does not send another query to TM. The browser checks
-WEB's cache every five seconds. The old generated `data/status.json` is no longer
+WEB's cache every five seconds. Executions and Status share overlapping
+automatic requests and keep a single copy of the model in page memory.
+The browser allows 30 seconds per model request and the proxy allows 30
+seconds between reads. If the snapshot ID matches, WEB sends updated metadata
+only. Manual Refresh requests a new snapshot. The old generated `data/status.json` is no longer
 the Status view's data source.
 
 The application table lists TM, DM, SDP, WS, WEB and every digitiser, with health,
@@ -706,8 +713,8 @@ start with `last_update: null`, displayed as `—` until populated by an app
 status update. An explicitly null app timestamp never falls back to a parent
 model creation time. Explicit timestamps loaded from saved configuration are
 preserved; these are historical values rather than proof of recent contact. The snapshot is
-not a synchronized fresh poll of every application. On a timeout, disconnection
-or old cache, the console retains the last model with a visible stale indicator.
+not a synchronized fresh poll of every application. The console retains the last model and
+uses the same snapshot age and connection warnings as Executions.
 Before the first successful snapshot it shows an unavailable/waiting state.
 Credential-labelled fields are redacted before the model leaves TM. The pane is
 read-only and does not send commands or change live application state.

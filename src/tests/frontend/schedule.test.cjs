@@ -229,13 +229,22 @@ test('scheduled executions display the booking name, definition title and direct
   assert.doesNotMatch(legacyHtml,/data-schedule-control="delete"/);
 });
 
-test('outages label retained rows as stale and finished rows disappear on the next snapshot', async () => {
+test('outages label retained rows as stale and finished rows disappear on the next snapshot', async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
   const h = harness(); await new Promise(setImmediate);
   assert.equal(h.get('connection').hidden, true);
   assert.equal(h.get('freshness').className, 'zk-muted');
-  h.toggle('obs001'); h.error = 'TM disconnected';
+  h.toggle('obs001'); h.error = 'signal is aborted without reason';
+  now += 45000;
   await h.controller.refresh();
-  assert.match(h.get('freshness').textContent, /Showing the last snapshot as stale/);
+  assert.equal(h.get('connection').hidden, true);
+  assert.equal(h.controller.state.data.stale, false);
+  now += 1;
+  await h.controller.refresh();
+  assert.equal(h.controller.state.data.stale, true);
+  assert.equal(h.get('freshness').textContent, 'The last Telescope Manager snapshot in this browser is out of date. Waiting for an update from the Web Server');
+  assert.doesNotMatch(h.get('freshness').textContent, /signal|abort/i);
   assert.equal(h.get('connection').hidden, false);
   assert.match(h.get('freshness').className, /zk-chip is-warn/);
   assert.match(h.get('observations').innerHTML, /obs001/);

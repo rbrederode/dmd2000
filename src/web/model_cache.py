@@ -13,6 +13,7 @@ from sdk.ipc.action import Action
 POLL_TIMER = 'web_telescope_model_poll'
 REQUEST_PREFIX = 'web_telescope_model_request:'
 POLL_SECONDS = 30
+STALE_SECONDS = POLL_SECONDS + 15
 
 
 class TelescopeModelCache:
@@ -62,7 +63,7 @@ class TelescopeModelCache:
                 if not isinstance(payload, dict) or not isinstance(payload.get('telescope_model'), dict):
                     self.error = 'TM returned an invalid telescope model snapshot'
                 else:
-                    self.snapshot = deepcopy(payload)
+                    self.snapshot = dict(deepcopy(payload), snapshot_id=request_id)
                     self.received_at = datetime.now(timezone.utc).isoformat()
                     self.received_monotonic = time.monotonic()
                     self.error = None
@@ -101,14 +102,18 @@ class TelescopeModelCache:
             self.error = 'Waiting for a fresh TM snapshot'
             return action
 
-    def response(self, connected):
+    def response(self, connected, known_snapshot=None):
         with self.lock:
             if self.snapshot is None:
                 return ResponseEvent('error', self.error, code='model_unavailable',
                     payload={'tm_connected': connected, 'stale': True, 'poll_interval_seconds': POLL_SECONDS})
             age = max(0.0, time.monotonic() - self.received_monotonic)
-            stale = not connected or self.error is not None or age > POLL_SECONDS + 5
-            payload = dict(deepcopy(self.snapshot), received_at=self.received_at,
+            stale = not connected or self.error is not None or age > STALE_SECONDS
+            snapshot = self.snapshot
+            if known_snapshot and known_snapshot == snapshot.get('snapshot_id'):
+                snapshot = {k: v for k, v in snapshot.items() if k != 'telescope_model'}
+                snapshot['model_unchanged'] = True
+            payload = dict(deepcopy(snapshot), received_at=self.received_at, stale_after_seconds=STALE_SECONDS,
                            age_seconds=round(age, 3), stale=stale, tm_connected=connected,
                            poll_interval_seconds=POLL_SECONDS, last_error=self.error)
             return ResponseEvent('success', 'Cached telescope model snapshot' if not stale

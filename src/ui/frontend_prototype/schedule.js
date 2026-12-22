@@ -1,5 +1,6 @@
 /* Queued/running observations from WEB's shared TM snapshot cache. */
 (function () {
+  const monitorSnapshot = typeof module !== 'undefined' && module.exports ? require('./snapshot_freshness.js') : window.DmdSnapshotFreshness;
   const unwrap = value => value && typeof value === 'object' && 'value' in value ? value.value : value;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const show = value => { value = unwrap(value); return value == null || value === '' ? '—' : String(value); };
@@ -267,16 +268,26 @@
         history.checkedAt = Date.now(); history.loading = false; $('history-refresh').disabled = false;
       }
     }
+    const freshness = monitorSnapshot(win, (label, message) => {
+      $('connection').hidden = false;
+      $('connection').textContent = label;
+      $('connection').className = 'zk-chip is-warn';
+      $('freshness').className = 'zk-chip is-warn snapshot-warning';
+      $('freshness').textContent = message;
+      render();
+    });
     async function refresh(fresh = false) {
       if (state.loading || state.stopped) return;
       state.loading = true; $('refresh').disabled = true;
       if (fresh) $('refresh').textContent = 'Requesting TM snapshot…';
-      const controller = new AbortController(), timeout = win.setTimeout(() => controller.abort(), fresh ? 35000 : 5000);
       try {
-        const response = await fetcher('/api/web/telescope/model' + (fresh ? '?refresh=1' : ''), { cache: 'no-store', credentials: 'same-origin', signal: controller.signal });
-        const body = await response.json();
-        if (!response.ok || body.status !== 'success' || !body.payload?.telescope_model) throw new Error(body.message || 'Telescope model unavailable');
+        const body = await freshness.load(fetcher, fresh);
         if (state.stopped) return;
+        if (body.status !== 'success' || !body.payload?.telescope_model) {
+          freshness.failed(fresh, body.payload?.tm_connected === false || body.code === 'not_connected');
+          return;
+        }
+        freshness.received(body.payload);
         state.data = body.payload;
         win.DmdSiderealClock?.setConfig(state.data.telescope_model.config);
         for (const [id, pending] of state.pendingControls) {
@@ -292,12 +303,11 @@
               : `${id}: TM has not confirmed the change. Refresh the schedule before retrying.`;
           }
         }
-        state.data.stale = state.data.stale || state.data.tm_connected === false;
         $('freshness').className = state.data.stale ? 'zk-chip is-warn snapshot-warning' : 'zk-muted';
         $('connection').hidden = !state.data.stale;
         $('connection').textContent = state.data.tm_connected === false ? 'TM disconnected' : state.data.stale ? 'TM snapshot stale' : 'TM snapshot available';
         $('connection').className = 'zk-chip ' + (state.data.stale ? 'is-warn' : 'is-live');
-        $('freshness').textContent = (state.data.stale ? 'Stale snapshot. ' : '') + 'TM Config Profile: ' + show(state.data.profile)
+        $('freshness').textContent = (state.data.stale ? 'The TM snapshot held by WEB is stale. ' : '') + 'TM Config Profile: ' + show(state.data.profile)
           + ' · Snapshot: ' + timestamp(state.data.snapshot_at) + ' UTC · Received ' + Math.round(state.data.age_seconds || 0)
           + ' seconds ago. WEB polls TM every 30 seconds.' + (state.data.last_error ? ' ' + state.data.last_error : '');
         const sync = state.data.telescope_model.schedule_sync;
@@ -309,16 +319,10 @@
           syncNode.className = 'zk-muted' + (sync?.last_error ? ' is-error' : '');
         }
         render();
-      } catch (error) {
-        if (state.stopped) return;
-        if (state.data) state.data.stale = true;
-        $('freshness').className = 'zk-chip is-warn snapshot-warning';
-        $('connection').hidden = false;
-        $('connection').textContent = 'Schedule unavailable'; $('connection').className = 'zk-chip is-bad';
-        $('freshness').textContent = error.message + (state.data ? ' Showing the last snapshot as stale.' : ' Waiting for a TM snapshot.');
-        render();
+      } catch {
+        if (!state.stopped) freshness.failed(fresh, false);
       } finally {
-        win.clearTimeout(timeout); state.loading = false; $('refresh').disabled = false;
+        state.loading = false; $('refresh').disabled = false;
         $('refresh').innerHTML = refreshMarkup;
       }
     }
@@ -498,7 +502,7 @@
       if (state.pendingControls.size || pollTick % 5 === 0) refresh();
       if (pollTick % 5 === 0) refreshHistory();
     }, 1000);
-    win.addEventListener('pagehide', () => { state.stopped = true; clearSignal(); win.clearInterval(timer); });
+    win.addEventListener('pagehide', () => { state.stopped = true; freshness.stop(); clearSignal(); win.clearInterval(timer); });
     win.addEventListener('dmd:session',render);
     return { state, refresh, refreshHistory, loadScans, downloadScan, previewSignal, controlObservation };
   }

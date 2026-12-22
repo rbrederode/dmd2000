@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import gzip
 import json
 import math
 import os
@@ -503,11 +504,13 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
                 if set(request.args) - {'refresh'} or request.args.get('refresh', '0') not in ('0', '1'):
                     abort(400, 'Use refresh=1 to request a fresh snapshot')
                 query = {'params': {'refresh': request.args['refresh']}} if 'refresh' in request.args else {}
+                if request.args.get('refresh') != '1' and 'X-Telescope-Snapshot' in request.headers:
+                    headers['X-Telescope-Snapshot'] = request.headers['X-Telescope-Snapshot']
             else:
                 query = {}
             upstream = requests.request(request.method, web_url + '/api/' + resource,
                 headers=headers, json=request.get_json() if request.method not in ('GET', 'DELETE') else None,
-                timeout=(3, 30) if resource == 'telescope/model' and request.args.get('refresh') == '1' else (3, 10),
+                timeout=(3, 30) if resource == 'telescope/model' else (3, 10),
                 allow_redirects=False, **({'stream': True} if spectrum else {}), **query)
             if spectrum and upstream.status_code == 200:
                 content_type = 'image/png' if resource.endswith('/signal') else 'text/csv'
@@ -541,6 +544,13 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
         response = jsonify(body)
         response.status_code = upstream.status_code
         response.headers['Cache-Control'] = 'no-store'
+        if resource == 'telescope/model' and upstream.status_code == 200:
+            response.vary.add('Accept-Encoding')
+            if response.content_length >= 1024 and request.accept_encodings['gzip'] > 0:
+                compressed = gzip.compress(response.get_data(), compresslevel=3)
+                if len(compressed) < response.content_length:
+                    response.set_data(compressed)
+                    response.headers['Content-Encoding'] = 'gzip'
         if upstream.headers.get('ETag'):
             response.headers['ETag'] = upstream.headers['ETag']
         if upstream.headers.get('Location', '').startswith(('/api/dishes/', '/api/digitisers/', '/api/weather-stations/')):

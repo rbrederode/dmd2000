@@ -1,5 +1,6 @@
 /* Engineering console, backed by WEB's shared TM snapshot cache. */
 (function () {
+  const monitorSnapshot = typeof module !== 'undefined' && module.exports ? require('./snapshot_freshness.js') : window.DmdSnapshotFreshness;
   const weatherView = typeof module !== 'undefined' && module.exports ? require('./weather_status.js') : window.DmdWeatherStatus;
   const digitiserView = typeof module !== 'undefined' && module.exports ? require('./digitiser_status.js') : window.DmdDigitiserStatus;
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -535,7 +536,8 @@
         if (weatherWind) weatherWind.hidden = true;
         const received = new Date(unwrap(state.data.received_at || state.data.snapshot_at)).getTime();
         const seconds = Math.max(state.data.age_seconds || 0, Number.isFinite(received) ? (Date.now() - received) / 1000 : 0);
-        const message = seconds > 120 ? 'No contact for ' + Math.floor(seconds / 60) + ' minutes' : 'Lost contact with TM';
+        const message = state.data.tm_connected !== false ? 'TM snapshot stale'
+          : seconds > 120 ? 'No contact for ' + Math.floor(seconds / 60) + ' minutes' : 'Lost contact with TM';
         setText('dish.heading', 'Dish Manager');
         for (const key of summaryKeys) {
           setText(key, 'UNKNOWN');
@@ -668,32 +670,37 @@
       $('connection').hidden = style === 'is-live';
       ['is-live', 'is-warn', 'is-bad', 'is-empty'].forEach((key) => $('connection').classList.toggle(key, key === style));
     }
+    const freshness = monitorSnapshot(win, (label, message) => {
+      badge(label, 'is-warn');
+      $('freshness').className = 'zk-chip is-warn snapshot-warning';
+      $('freshness').textContent = message;
+      if (state.data) render();
+    });
     async function refresh(fresh = false) {
-      if (state.loading) return;
+      if (state.loading || state.stopped) return;
       state.loading = true; $('refresh').disabled = true;
       if (fresh) $('refresh').textContent = 'Requesting TM snapshot…';
-      const controller = new AbortController(); const timeout = win.setTimeout(() => controller.abort(), fresh ? 35000 : 5000);
       try {
-        const response = await fetcher('/api/web/telescope/model' + (fresh ? '?refresh=1' : ''), { cache: 'no-store', signal: controller.signal });
-        const envelope = await response.json();
-        if (!response.ok || envelope.status !== 'success' || !envelope.payload?.telescope_model) throw new Error(envelope.message || 'Telescope model unavailable');
+        const envelope = await freshness.load(fetcher, fresh);
+        if (state.stopped) return;
+        if (envelope.status !== 'success' || !envelope.payload?.telescope_model) {
+          freshness.failed(fresh, envelope.payload?.tm_connected === false || envelope.code === 'not_connected');
+          return;
+        }
+        freshness.received(envelope.payload);
         state.data = envelope.payload; state.apps = applications(state.data.telescope_model);
-        const stale = state.data.stale || state.data.tm_connected === false;
-        state.data.stale = stale;
+        const stale = state.data.stale;
         updatePercentageTrends();
         $('freshness').className = stale ? 'zk-chip is-warn snapshot-warning' : 'zk-muted';
         badge(state.data.tm_connected === false ? 'TM disconnected' : stale ? 'TM snapshot stale' : 'TM snapshot available', stale ? 'is-warn' : 'is-live');
-        $('freshness').textContent = (stale ? 'Stale snapshot. ' : '') + 'TM Config Profile: ' + display(state.data.profile)
+        $('freshness').textContent = (stale ? 'The TM snapshot held by WEB is stale. ' : '') + 'TM Config Profile: ' + display(state.data.profile)
           + ' · Snapshot: ' + timestamp(state.data.snapshot_at) + ' · Received ' + Math.round(state.data.age_seconds || 0)
           + ' seconds ago. WEB polls TM every 30 seconds.' + (state.data.last_error ? ' ' + state.data.last_error : '');
         render();
-      } catch (error) {
-        badge('Live status unavailable', 'is-bad');
-        $('freshness').className = 'zk-chip is-warn snapshot-warning';
-        $('freshness').textContent = error.message + (state.data ? ' Showing the last snapshot as stale.' : ' Waiting for a TM snapshot.');
-        if (state.data) { state.data.stale = true; render(); }
+      } catch {
+        if (!state.stopped) freshness.failed(fresh, false);
       } finally {
-        win.clearTimeout(timeout); state.loading = false; $('refresh').disabled = false;
+        state.loading = false; $('refresh').disabled = false;
         $('refresh').innerHTML = refreshMarkup;
       }
     }
@@ -860,7 +867,7 @@
     $('refresh').addEventListener('click', () => refresh(true));
     refresh();
     const timer = win.setInterval(refresh, 5000);
-    win.addEventListener('pagehide', () => win.clearInterval(timer));
+    win.addEventListener('pagehide', () => { state.stopped = true; freshness.stop(); win.clearInterval(timer); });
     return { refresh, state };
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { init, applications, detail, dishesTable, digitisersTable, connections, consolidatedConnections, persistentAppConnections, display, timestamp, lastUpdate, percent };
