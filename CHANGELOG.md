@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Fix distribution launch definitions to pass the distribution profile instead of rotation, so dig003 uses its configured Airspy streaming backend.
+
 - Show confirmed COMPLETE, ABORTED and FAULT outcomes in the weekly Schedule list and reservation details using the selected profile's observation archive. Keep booking and availability rules unchanged.
 
 - Show the original observation definition filename in OST reservation details. Keep it through booking edits and rescheduling, and update it when the file is replaced.
