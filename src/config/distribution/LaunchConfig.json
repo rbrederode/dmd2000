@@ -8,7 +8,7 @@
             "_type": "LaunchModel",
             "app_name": "web",
             "entity_id": "web001",
-            "env": {},
+            "env": {"DMD_UI_PUBLIC_ORIGIN": "https://console.dmd2000.org"},
             "program": "python",
             "args": [
                 "-u",

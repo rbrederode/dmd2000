@@ -43,6 +43,7 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal, 
         db.engine.dispose()
     src = Path(__file__).resolve().parents[2]
     env = {**os.environ, 'PYTHONPATH': str(src), 'WEBHOOK_SECRET': 'test-web-secret'}
+    env['DMD_UI_PUBLIC_ORIGIN'] = '' if local_launch else 'https://console.example'
     if local_launch:
         config = json.loads((src / 'config/local/LaunchConfig.json').read_text())
         env.pop('WEBHOOK_SECRET')
@@ -71,6 +72,10 @@ def test_combined_web_private_ui_and_public_api_shutdown(tmp_path, stop_signal, 
             else:
                 pytest.fail(log.read_text())
             assert requests.get(api + '/health', timeout=2).status_code == 200
+            if not local_launch:
+                public_page = requests.get(ui + '/login', headers={'Host': 'console.example'}, timeout=2)
+                assert public_page.status_code == 200
+                assert '; Secure' in public_page.headers['Set-Cookie']
             if local_launch:
                 key = state / 'local-webhook.key'
                 assert key.stat().st_mode & 0o777 == 0o600

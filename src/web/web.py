@@ -91,6 +91,8 @@ class WebServer(App):
         parser.add_argument('--http_threads', type=int, default=10)
         parser.add_argument('--ui_port', type=int, default=8765, help='Local-only UI port (bound to 127.0.0.1)')
         parser.add_argument('--ui_threads', type=int, default=4)
+        parser.add_argument('--ui_public_origin', default=os.getenv('DMD_UI_PUBLIC_ORIGIN'),
+                            help='Optional HTTPS console origin served through a loopback reverse proxy')
         parser.add_argument('--no_ui', action='store_true', help='Run only the API listener')
         parser.add_argument('--ui_state_dir', default=os.getenv('DMD_UI_STATE_DIR'), help='Shared SQLite users, session keys and UI state directory')
         parser.add_argument('--ui_data_root', action='append', help='Permitted OPT observation root; repeat for multiple roots')
@@ -349,6 +351,7 @@ class WebServer(App):
         port = self.http_server.effective_port
         self.ui_app = create_app(args.ui_data_root, args.ui_cache_dir,
                                  web_url=f'http://{host}:{port}',
+                                 public_origin=getattr(args, 'ui_public_origin', None),
                                  profile_provider=lambda: self.profile_manager.current.to_dict())
         init_security(self.ui_app, args.ui_state_dir)
         self.ui_server = create_server(self.ui_app, map=self._ui_map,

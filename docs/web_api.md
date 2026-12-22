@@ -55,10 +55,28 @@ The public API listener does not expose these file routes.
 
 ## Private console and shared accounts
 
+For tunnel routes, application access policies and service management, follow
+the [internet access guide](internet.md).
+
 The WEB process also serves the frontend and OPT workspace on a separate,
 **loopback-only** listener at `http://127.0.0.1:8765`. The public API port (8000)
-does not serve UI, login, user-management or OPT routes. Continue exposing only
+does not serve UI, login, user-management or OPT routes. By default, expose only
 port 8000 through the tunnel. There is no separate console process to start.
+
+For remote browser access, explicitly set `--ui_public_origin https://console.dmd2000.org`
+or `DMD_UI_PUBLIC_ORIGIN=https://console.dmd2000.org` before starting WEB. The
+distribution launch definition supplies this environment setting. Protect that
+exact hostname with an access application and an Allow policy for the
+intended users, then add a published application route to **HTTP**
+`127.0.0.1:8765` in the tunnel dashboard. A remotely managed tunnel receives its
+routes from its management service; editing a local YAML file does not update those routes.
+
+The console still listens only on loopback and requires its own account login,
+roles and CSRF tokens. Only the configured public Host arriving from a loopback
+peer receives HTTPS origin handling and Secure cookies; forwarded host/protocol
+headers are not trusted. Browser mutation origins must match that public HTTPS
+origin. Localhost browser access remains available. Restart WEB after changing
+the setting; changing a tunnel Host header alone does not enable remote access.
 
 Create the first administrator interactively before signing in:
 

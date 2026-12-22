@@ -59,6 +59,8 @@ wrappers configure the Python path automatically.
 
 ## Documentation
 
+- [Internet access: tunnels, application policies, console routes and SSH](docs/internet.md)
+
 - [Observation Scheduling Tool (OST): calendar bookings, SQLite storage and test environments](docs/ost.md)
 
 - [Offline observation editor: copy, move and delete archived SKY scans](docs/observation_editor.md)

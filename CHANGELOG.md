@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Document provider-neutral internet access for the remote console, webhook API and SSH, including tunnels, routes, application policies, service logs and origin troubleshooting.
+
+- Allow an explicitly configured HTTPS console origin through a loopback reverse proxy, retaining login, roles and same-origin/CSRF checks. Configure the distribution console for console.dmd2000.org and secure its proxied cookies.
+
 - Fix distribution launch definitions to pass the distribution profile instead of rotation, so dig003 uses its configured Airspy streaming backend.
 
 - Show confirmed COMPLETE, ABORTED and FAULT outcomes in the weekly Schedule list and reservation details using the selected profile's observation archive. Keep booking and availability rules unchanged.

@@ -4,4 +4,11 @@ credentials-file: /Users/r.brederode/.cloudflared/8f05d360-d559-41ec-a716-5c8879
 ingress:
   - hostname: webhook.dmd2000.org
     service: http://localhost:8000
+
+  - hostname: ssh.dmd2000.org
+    service: ssh://127.0.0.1:22
+
+  - hostname: console.dmd2000.org
+    service: http://127.0.0.1:8765
+
   - service: http_status:404

@@ -209,10 +209,49 @@ class Jobs:
                     job["process"].wait()
 
 
-def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, profile_provider=None):
+class ConsoleOriginProxy:
+    """Recognise one configured HTTPS origin reached through a loopback proxy.
+
+    Forwarded headers are deliberately ignored. Only the configured Host and
+    the actual socket peer determine whether HTTPS origin handling applies.
+    """
+
+    def __init__(self, app, authority):
+        self.app = app
+        self.authority = authority
+
+    def __call__(self, environ, start_response):
+        public = (environ.get('HTTP_HOST', '').lower() == self.authority
+                  and environ.get('REMOTE_ADDR') in ('127.0.0.1', '::1'))
+        if public:
+            environ['wsgi.url_scheme'] = 'https'
+
+        def respond(status, headers, exc_info=None):
+            if public:
+                headers = [(key, value + '; Secure' if key.lower() == 'set-cookie'
+                            and not re.search(r';\s*secure(?:;|$)', value, re.I) else value)
+                           for key, value in headers]
+            return start_response(status, headers, exc_info)
+
+        return self.app(environ, respond)
+
+
+def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, profile_provider=None,
+               public_origin=None):
     roots = [Path(p).expanduser().resolve() for p in (data_roots or [Path.home() / "samples"])]
     app = Flask(__name__, static_folder=str(FRONTEND), static_url_path="")
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+    public_origin = public_origin if public_origin is not None else os.getenv('DMD_UI_PUBLIC_ORIGIN', '')
+    public_authority = None
+    if public_origin:
+        public = urlsplit(public_origin)
+        if (public.scheme != 'https' or not public.hostname or public.username is not None
+                or public.password is not None or public.path not in ('', '/') or public.query
+                or public.fragment or '*' in public.netloc):
+            raise ValueError('UI public origin must be an exact HTTPS origin without credentials or a path')
+        public.port  # Validate an optional port before accepting the origin.
+        public_authority = public.netloc.lower()
+        app.wsgi_app = ConsoleOriginProxy(app.wsgi_app, public_authority)
     web_url = (web_url or os.getenv('WEB_API_URL', 'http://127.0.0.1:8000')).rstrip('/')
     address = urlsplit(web_url)
     if address.scheme not in ('http', 'https') or not address.hostname or address.username or address.password or address.query or address.fragment or address.path:
@@ -383,7 +422,9 @@ def create_app(data_roots=None, cache_dir=None, web_url=None, web_token=None, pr
 
     @app.before_request
     def local_only():
-        if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+        public_request = (public_authority is not None and request.host.lower() == public_authority
+                          and request.remote_addr in ('127.0.0.1', '::1'))
+        if request.host.split(":")[0] not in ("127.0.0.1", "localhost") and not public_request:
             abort(403, "This service only accepts localhost requests")
         if request.method in ("POST", "PUT", "PATCH", "DELETE"):
             if request.headers.get("Origin") and request.headers["Origin"] != request.host_url.rstrip("/"):
