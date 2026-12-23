@@ -8,7 +8,8 @@ test('last errors are limited to 500 Unicode characters including the ellipsis',
   assert.doesNotMatch(html(limit), /data-error-action="view"/);
   const long = limit + 'x'.repeat(100000);
   assert.equal(preview(long), 'a'.repeat(498) + '🔭…');
-  assert.match(html(long), /data-error-action="view"/);
+  assert.match(html(long), /<a [^>]*data-error-action="view"[^>]*>a+🔭…<\/a>/);
+  assert.doesNotMatch(html(long), />View</);
   assert.match(html('short'), /aria-label="Copy full error"/);
   assert.doesNotMatch(html('"><img src=x> & <script>'), /<img|<script/);
 });
@@ -24,14 +25,15 @@ function fixture(writeText) {
   dialog.showModal = () => { dialog.open = true; };
   const text = doc.getElementById('error-full');
   text.focus = () => {};
-  text.select = () => { text.selected = true; };
+  text.setSelectionRange = (start, end) => { text.selection = [start, end]; };
   init(doc, {navigator: {clipboard: {writeText}}, setTimeout() {}, clearTimeout() {}});
   const message = 'Failed\n' + 'data'.repeat(300) + '\r\nend';
   const button = {dataset: {}, closest: () => ({dataset: {errorMessage: JSON.stringify(message)}})};
   async function trigger(action, type = 'click') {
     button.dataset.errorAction = action;
-    let stopped = false;
-    await listeners[type]({key: 'Enter', target: {closest: () => button}, stopPropagation() { stopped = true; }});
+    let stopped = false, prevented = false;
+    await listeners[type]({key: 'Enter', target: {closest: () => button}, stopPropagation() { stopped = true; }, preventDefault() { prevented = true; }});
+    assert.equal(prevented, type === 'click');
     assert.ok(stopped, 'buttons must not activate the enclosing row');
   }
   return {trigger, message, text, dialog, nodes, listeners};
@@ -57,5 +59,34 @@ test('denied clipboard access selects the full text for manual copying', async (
   await f.trigger('copy');
   assert.equal(f.nodes['error-copy-help'].hidden, false);
   assert.equal(f.text.value, f.message);
-  assert.equal(f.text.selected, true);
+  assert.deepEqual(f.text.selection, [0, f.message.length]);
+});
+
+test('reopening starts at the first character and header Copy uses the original message', async () => {
+  let copied;
+  const f = fixture(async value => { copied = value; });
+  await f.trigger('view');
+  f.text.scrollTop = 1024;
+  f.text.scrollLeft = 15;
+  f.text.setSelectionRange(100, 100);
+  f.dialog.open = false;
+  f.listeners.close();
+  await f.trigger('view');
+  assert.deepEqual(f.text.selection, [0, 0]);
+  assert.equal(f.text.scrollTop, 0);
+  assert.equal(f.text.scrollLeft, 0);
+  f.text.value = f.message.replaceAll('\r\n', '\n');
+  await f.trigger('copy-dialog');
+  assert.equal(copied, f.message);
+  assert.equal(f.nodes['error-dialog-notice'].textContent, 'Full error copied');
+  assert.equal(f.dialog.open, true);
+});
+
+test('blocked header Copy keeps the dialog open and selects the message', async () => {
+  const f = fixture(async () => { throw new Error('denied'); });
+  await f.trigger('view');
+  f.dialog.showModal = () => assert.fail('dialog already open');
+  await f.trigger('copy-dialog');
+  assert.deepEqual(f.text.selection, [0, f.message.length]);
+  assert.equal(f.nodes['error-copy-help'].hidden, false);
 });

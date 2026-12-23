@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-- Limit last-error previews to 500 characters across Status and Executions. Copy the complete message with one click or open long errors in a scrollable dialog without expanding table rows.
+- Limit last-error previews to 500 characters across Status and Executions. Click a truncated message to open the full error at its first line. Copy the entire message from either the preview or the dialog header.
 
 - SDP now checks the observation, target and frequency scan identity for scheduled OST samples just as it does for ODT. Late samples from a previous target can no longer start or update the next scheduled scan.
 

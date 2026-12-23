@@ -13,13 +13,14 @@
   function html(value) {
     const message = String(value);
     const short = preview(message);
+    const label = escape(short).replaceAll('\r', '&#13;');
     // Keep the original with this particular rendering across live updates.
     // JSON preserves line endings and control characters through the HTML parser.
     return '<span class="error-preview" data-error-message="' + escape(JSON.stringify(message)) + '">'
-      + '<span class="error-preview-text">' + escape(short).replaceAll('\r', '&#13;') + '</span>'
+      + (short === message ? '<span class="error-preview-text">' + label + '</span>'
+        : '<a class="error-preview-text" href="#error-dialog" data-error-action="view" aria-haspopup="dialog" title="View full error">' + label + '</a>')
       + '<button type="button" class="zk-icon-btn" data-error-action="copy" title="Copy full error" aria-label="Copy full error">'
       + '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg></button>'
-      + (short !== message ? '<button type="button" class="error-view" data-error-action="view" aria-label="View full error">View</button>' : '')
       + '</span>';
   }
 
@@ -31,15 +32,22 @@
     const dialog = doc.getElementById('error-dialog');
     const text = doc.getElementById('error-full');
     const notice = doc.getElementById('error-copy-notice');
-    let timer;
+    const dialogNotice = doc.getElementById('error-dialog-notice');
+    const help = doc.getElementById('error-copy-help');
+    let timer, dialogMessage;
     function show(message, blocked) {
+      dialogMessage = message;
       text.value = message;
-      doc.getElementById('error-copy-help').hidden = !blocked;
-      dialog.showModal();
-      text.focus();
-      if (blocked) text.select();
+      help.hidden = !blocked;
+      if (!dialog.open) dialog.showModal();
+      text.setSelectionRange(0, blocked ? text.value.length : 0);
+      text.focus({preventScroll: true});
+      text.scrollTop = text.scrollLeft = dialog.scrollTop = 0;
     }
-    dialog.addEventListener('close', () => { text.value = ''; });
+    dialog.addEventListener('close', () => {
+      dialogMessage = null;
+      text.value = dialogNotice.textContent = '';
+    });
 
     // Handle nested buttons before the selectable table rows see these events.
     doc.addEventListener('keydown', event => {
@@ -51,7 +59,11 @@
       const button = event.target.closest('[data-error-action]');
       if (!button) return;
       event.stopPropagation();
-      const message = JSON.parse(button.closest('[data-error-message]').dataset.errorMessage);
+      event.preventDefault();
+      const inDialog = button.dataset.errorAction === 'copy-dialog';
+      const message = inDialog ? dialogMessage : JSON.parse(button.closest('[data-error-message]').dataset.errorMessage);
+      win.clearTimeout(timer);
+      notice.textContent = dialogNotice.textContent = '';
       if (button.dataset.errorAction === 'view') return show(message, false);
       try {
         await win.navigator.clipboard.writeText(message);
@@ -59,9 +71,10 @@
         show(message, true);
         return;
       }
-      notice.textContent = 'Full error copied';
-      win.clearTimeout(timer);
-      timer = win.setTimeout(() => { notice.textContent = ''; }, 2000);
+      if (inDialog) help.hidden = true;
+      const feedback = inDialog ? dialogNotice : notice;
+      feedback.textContent = 'Full error copied';
+      timer = win.setTimeout(() => { feedback.textContent = ''; }, 2000);
     }, true);
   }
 
