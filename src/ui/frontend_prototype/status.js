@@ -1,5 +1,6 @@
 /* Engineering console, backed by WEB's shared TM snapshot cache. */
 (function () {
+  const errorView = typeof module !== 'undefined' && module.exports ? require('./last_error.js') : window.DmdLastError;
   const monitorSnapshot = typeof module !== 'undefined' && module.exports ? require('./snapshot_freshness.js') : window.DmdSnapshotFreshness;
   const weatherView = typeof module !== 'undefined' && module.exports ? require('./weather_status.js') : window.DmdWeatherStatus;
   const digitiserView = typeof module !== 'undefined' && module.exports ? require('./digitiser_status.js') : window.DmdDigitiserStatus;
@@ -223,7 +224,7 @@
       + columns.map(([title]) => `<th>${title}</th>`).join('') + '<th>Health</th><th>Last error UTC / Message</th></tr></thead><tbody>'
       + dishes.map(dish => `<tr data-status-dish="${escape(dish.dsh_id)}" tabindex="0" aria-label="Inspect dish ${escape(dish.dsh_id)}"><td><strong>${escape(dish.dsh_id)}</strong><br><span class="zk-muted">${escape(dish.short_desc || '')}</span></td>`
         + columns.map(([, field]) => `<td>${escape(typeof field === 'function' ? field(dish) : display(dish[field]))}</td>`).join('')
-        + `<td>${chip(dish.health)}</td><td class="status-dish-error">${dish.last_err_msg ? escape(timestamp(dish.last_err_dt)) + '<br>' + escape(dish.last_err_msg) : '—'}</td></tr>`).join('')
+        + `<td>${chip(dish.health)}</td><td class="status-dish-error">${dish.last_err_msg ? escape(timestamp(dish.last_err_dt)) + '<br>' + errorView.html(dish.last_err_msg) : '—'}</td></tr>`).join('')
       + (dishes.length ? '' : `<tr><td colspan="${columns.length + 3}">No dishes reported</td></tr>`) + '</tbody></table></div>';
   }
 
@@ -256,7 +257,7 @@
           + values.map(value => `<td>${unavailable ? '<span class="zk-chip status-unknown">UNKNOWN</span>' : escape(value)}</td>`).join('')
           + `<td>${escape(numeric(dig.temp_max, '°C'))}</td><td class="status-digitiser-eeprom">${escape(display(dig.sdr_eeprom && Object.keys(dig.sdr_eeprom).length ? dig.sdr_eeprom : null))}</td>`
           + `<td>${unavailable || item.health === 'UNKNOWN' ? '<span class="zk-chip status-unknown">UNKNOWN</span>' : chip(item.health)}</td>`
-          + `<td class="status-dish-error">${error ? escape(timestamp(errorTime)) + '<br>' + escape(error) : '—'}</td></tr>`;
+          + `<td class="status-dish-error">${error ? escape(timestamp(errorTime)) + '<br>' + errorView.html(error) : '—'}</td></tr>`;
       }).join('') + (items.length ? '' : `<tr><td colspan="${columns.length}">No digitisers reported</td></tr>`)
       + '</tbody></table></div>';
   }
@@ -270,7 +271,7 @@
     const error = app.last_err_msg || item.model.last_err_msg;
     const errorTime = app.last_err_msg ? app.last_err_dt : item.model.last_err_dt;
     return '<h3>Last error' + (error ? '<span class="status-last-error-time">' + escape(timestamp(errorTime)) + '</span>' : '')
-      + '</h3><div class="status-last-error' + (error ? '' : ' is-clear') + '">' + escape(error || 'No error reported') + '</div>'
+      + '</h3><div class="status-last-error' + (error ? '' : ' is-clear') + '">' + (error ? errorView.html(error) : 'No error reported') + '</div>'
       + '<div class="status-connection-summary">' + kv([
         ['Interfaces', app.interfaces], ['Command endpoint', endpoint(app.app_cmd_host, app.app_cmd_port)],
       ]) + commandPanel + '</div><div class="status-diagnostics-grid"><section class="status-app-connections"><h3>App Connections</h3><div class="status-table-scroll"><table class="zk-tbl"><thead><tr><th>Peer</th><th title="TCP role of the selected app: a client initiates a connection; a server accepts it. Unknown means the app has not reported its role.">Local role</th><th>Connection</th><th>Endpoint</th></tr></thead><tbody>'
@@ -695,7 +696,8 @@
         badge(state.data.tm_connected === false ? 'TM disconnected' : stale ? 'TM snapshot stale' : 'TM snapshot available', stale ? 'is-warn' : 'is-live');
         $('freshness').textContent = (stale ? 'The TM snapshot held by WEB is stale. ' : '') + 'TM Config Profile: ' + display(state.data.profile)
           + ' · Snapshot: ' + timestamp(state.data.snapshot_at) + ' · Received ' + Math.round(state.data.age_seconds || 0)
-          + ' seconds ago. WEB polls TM every 30 seconds.' + (state.data.last_error ? ' ' + state.data.last_error : '');
+          + ' seconds ago. WEB polls TM every 30 seconds.';
+        errorView.append($('freshness'), state.data.last_error);
         render();
       } catch {
         if (!state.stopped) freshness.failed(fresh, false);

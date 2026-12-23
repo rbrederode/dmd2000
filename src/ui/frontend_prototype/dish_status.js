@@ -1,5 +1,6 @@
 /* Live dish inspection. Polls only update reported values, never desired inputs. */
 (function () {
+  const errorView = typeof module !== 'undefined' && module.exports ? require('./last_error.js') : window.DmdLastError;
   const MODES = ['STARTUP', 'SHUTDOWN', 'STANDBY_LP', 'STANDBY_FP', 'MAINTENANCE', 'STOW', 'CONFIG', 'OPERATE', 'UNKNOWN'];
   const CAPABILITIES = ['UNAVAILABLE', 'STANDBY', 'CONFIGURING', 'OPERATE_DEGRADED', 'OPERATE_FULL', 'UNKNOWN'];
   const unwrap = value => value && typeof value === 'object' && 'value' in value ? value.value : value;
@@ -112,7 +113,7 @@
       $('title').textContent = 'Dish — ' + current.dsh_id + (current.short_desc ? ' · ' + current.short_desc : '');
       $('freshness').textContent = (data.stale ? 'Stale snapshot · ' : '') + 'TM Config Profile: ' + show(data.profile) + ' · Dish updated ' + time(current.last_update);
       $('freshness').className = data.stale ? 'zk-chip is-warn snapshot-warning' : 'zk-muted';
-      $('error').textContent = current.last_err_msg || 'No error reported';
+      $('error').innerHTML = current.last_err_msg ? errorView.html(current.last_err_msg) : 'No error reported';
       $('error').classList.toggle('is-clear', !current.last_err_msg);
       $('error-time').textContent = current.last_err_msg ? time(current.last_err_dt) : '';
       for (const axis of ['alt', 'az']) {

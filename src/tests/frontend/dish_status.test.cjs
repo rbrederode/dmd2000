@@ -24,12 +24,13 @@ test('dish entity error panel switches between clear and reported-error styles',
   get('error').classList.toggle = (name, enabled) => toggles.push([name, enabled]);
   dish.last_err_msg = null;
   control.update(data);
-  assert.equal(get('error').textContent, 'No error reported');
+  assert.equal(get('error').innerHTML, 'No error reported');
   assert.equal(get('error-time').textContent, '');
   assert.deepEqual(toggles.at(-1), ['is-clear', true]);
   dish.last_err_msg = 'Controller unavailable';
   control.update(data);
-  assert.equal(get('error').textContent, 'Controller unavailable');
+  assert.match(get('error').innerHTML, /class="error-preview-text">Controller unavailable<\/span>/);
+  assert.match(get('error').innerHTML, /aria-label="Copy full error"/);
   assert.deepEqual(toggles.at(-1), ['is-clear', false]);
 });
 test('dish table is alphabetical, has compact diagnostics and escaped engineering fields', () => {

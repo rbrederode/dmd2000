@@ -1,5 +1,6 @@
 /* Queued/running observations from WEB's shared TM snapshot cache. */
 (function () {
+  const errorView = typeof module !== 'undefined' && module.exports ? require('./last_error.js') : window.DmdLastError;
   const monitorSnapshot = typeof module !== 'undefined' && module.exports ? require('./snapshot_freshness.js') : window.DmdSnapshotFreshness;
   const unwrap = value => value && typeof value === 'object' && 'value' in value ? value.value : value;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -103,7 +104,7 @@
     const errorTime = timestamp(obs.last_error_dt);
     const lastError = '<section class="schedule-last-error"><h3>Last error'
       + (error ? '<span class="status-last-error-time">' + escape(errorTime) + (errorTime === '—' ? '' : ' UTC') + '</span>' : '')
-      + '</h3><div class="status-last-error' + (error ? '' : ' is-clear') + '">' + escape(error || 'No error reported') + '</div></section>';
+      + '</h3><div class="status-last-error' + (error ? '' : ' is-clear') + '">' + (error ? errorView.html(error) : 'No error reported') + '</div></section>';
     const scans = scansFor(obs);
     if (!scans.length) return lastError + '<p class="zk-muted schedule-no-scans">' + (obs._history ? 'The saved observation contains no scan records.' : 'TM has not prepared the scan list for this observation yet.') + '</p>';
     const finished = scans.filter(({ scan }) => scanState(scan.status) === 'COMPLETE').length;
@@ -309,13 +310,15 @@
         $('connection').className = 'zk-chip ' + (state.data.stale ? 'is-warn' : 'is-live');
         $('freshness').textContent = (state.data.stale ? 'The TM snapshot held by WEB is stale. ' : '') + 'TM Config Profile: ' + show(state.data.profile)
           + ' · Snapshot: ' + timestamp(state.data.snapshot_at) + ' UTC · Received ' + Math.round(state.data.age_seconds || 0)
-          + ' seconds ago. WEB polls TM every 30 seconds.' + (state.data.last_error ? ' ' + state.data.last_error : '');
+          + ' seconds ago. WEB polls TM every 30 seconds.';
+        errorView.append($('freshness'), state.data.last_error);
         const sync = state.data.telescope_model.schedule_sync;
         const syncNode = $('sync');
         if (syncNode) {
           syncNode.textContent = sync?.enabled ? 'OST: ' + sync.environment + ' · 48-hour window · last successful refresh: '
             + timestamp(sync.last_success) + (sync.last_success ? ' UTC' : '')
-            + (sync.last_error ? ' · ' + sync.last_error : '') : 'Database scheduling is not enabled in this TM.';
+            : 'Database scheduling is not enabled in this TM.';
+          if (sync?.enabled) errorView.append(syncNode, sync.last_error);
           syncNode.className = 'zk-muted' + (sync?.last_error ? ' is-error' : '');
         }
         render();

@@ -23,7 +23,7 @@ test('observation last error uses app styling and UTC timestamp above scan progr
     const item = { ...obs('failed', 'ABORTED'), last_error_msg: 'Digitiser dig003: stale samples', last_error_dt: errorTime };
     const html = rows([item], new Set([item.obs_id]));
     assert.match(html, /<h3>Last error<span class="status-last-error-time">2026-11-13 13:57:22 UTC<\/span><\/h3>/);
-    assert.match(html, /<div class="status-last-error">Digitiser dig003: stale samples<\/div>/);
+    assert.match(html, /<span class="error-preview-text">Digitiser dig003: stale samples<\/span>/);
     assert.ok(html.indexOf('schedule-last-error') < html.indexOf('schedule-scan-heading'));
   }
 });

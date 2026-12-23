@@ -44,9 +44,9 @@ test('app and entity error panels are green only when neither reports an error',
       assert.doesNotMatch(html, /status-last-error-time/);
     }
     item.model.last_err_msg = 'Entity failure';
-    assert.match(detail(item), /<div class="status-last-error">Entity failure<\/div>/);
+    assert.match(detail(item), /<span class="error-preview-text">Entity failure<\/span>/);
     item.app.last_err_msg = 'Application failure';
-    assert.match(detail(item), /<div class="status-last-error">Application failure<\/div>/);
+    assert.match(detail(item), /<span class="error-preview-text">Application failure<\/span>/);
     assert.doesNotMatch(detail(item), /status-last-error is-clear/);
   }
 });
@@ -66,7 +66,7 @@ test('model adapter includes every digitiser and WEB and retains zero/false data
   assert.doesNotMatch(html, /<dt>(ID|Health|State|Last update|Availability|Reliability|Tracing|Debug)<\/dt>/);
   assert.match(html, /^<h3>Last error/);
   assert.match(html, /Last error<span class="status-last-error-time">2026-11-06 08:19:00 UTC<\/span><\/h3>/);
-  assert.match(html, /class="status-last-error">&lt;script&gt;bad\(\)/);
+  assert.match(html, /class="error-preview-text">&lt;script&gt;bad\(\)/);
   for (const label of ['Interfaces', 'Command endpoint']) assert.ok(html.includes('<dt>' + label + '</dt>'));
   assert.match(html, /id="status-processor-table" class="status-processors" hidden/);
   assert.match(html, /tm-Processor-1/); assert.match(html, /&lt;unsafe event&gt;/);

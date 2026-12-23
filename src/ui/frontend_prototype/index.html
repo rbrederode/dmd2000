@@ -693,6 +693,13 @@
       <p id="design-json-message" role="status" aria-live="polite"></p>
       <pre id="design-json" tabindex="0" hidden></pre>
     </dialog>
+    <dialog id="error-dialog" aria-labelledby="error-title">
+      <form method="dialog" class="schedule-signal-toolbar"><h2 id="error-title">Full error</h2><button class="zk-btn">Close</button></form>
+      <p id="error-copy-help" hidden>Clipboard access is unavailable. Press Ctrl+C or ⌘C to copy the selected message.</p>
+      <textarea id="error-full" aria-label="Full error message" readonly></textarea>
+    </dialog>
+    <div id="error-copy-notice" role="status"></div>
+    <script src="last_error.js"></script>
     <script src="auth.js"></script>
     <script src="app.js"></script>
     <script src="design.js"></script>

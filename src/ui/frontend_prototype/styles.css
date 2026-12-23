@@ -1470,3 +1470,14 @@ button:disabled { cursor:not-allowed; opacity:.45; }
   .ost-toolbar .zk-field { width:100%; }
   .ost-dialog { padding:16px; }
 }
+
+/* Keep diagnostic dumps from stretching selectable rows and live panels. */
+.error-preview { display:flex; align-items:flex-start; gap:6px; min-width:0; max-width:100%; }
+.error-preview-text { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; max-height:9em; overflow:auto; }
+.status-dish-error .error-preview-text { white-space:normal; max-height:6em; }
+.error-preview .zk-icon-btn { flex:none; width:26px; height:26px; color:var(--fg-2); }
+.error-view { background:none; border:0; padding:4px; cursor:pointer; color:var(--magenta-ink); text-decoration:underline; }
+#error-dialog { width:min(760px,90vw); color:var(--fg-1); background:var(--bg-1); border:1px solid var(--border); border-radius:10px; }
+#error-dialog::backdrop { background:rgba(0,0,0,.4); }
+#error-full { display:block; width:100%; height:55vh; margin-top:12px; padding:10px; color:inherit; background:var(--bg-2); border:1px solid var(--border); }
+#error-copy-notice:not(:empty) { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); z-index:9999; padding:8px 14px; border-radius:8px; background:var(--fg-1); color:var(--bg-1); }
