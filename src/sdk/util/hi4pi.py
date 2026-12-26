@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 import shutil
 import sys
+import tempfile
 from urllib.error import URLError
 import numpy as np
 import matplotlib.pyplot as plt
@@ -31,7 +32,9 @@ BASE = 'https://cdsarc.cds.unistra.fr/ftp/J/A+A/594/A116/CUBES/GAL/CAR/'
 BASE_FALLBACKS = (
     BASE,
     'https://cdsarc.u-strasbg.fr/ftp/J/A+A/594/A116/CUBES/GAL/CAR/',
+    *(f'https://{host}/ftp/cats/J/A+A/594/A116/CUBES/GAL/CAR/' for host in CATALOG_MIRRORS),
 )
+NASA_MOMENT0 = 'https://lambda.gsfc.nasa.gov/data/foregrounds/ebv_2017/mom0_-90_90_1024.hpx.fits'
 NATIVE_FWHM = 16.2 / 60.0
 
 def separation(lon, lat, lon0, lat0):
@@ -75,26 +78,38 @@ def catalog_tiles(lon, lat, radius):
         raise RuntimeError('No nearby CAR tiles in CDS catalogue.')
     return [name for _, name in sorted(tiles)]
 
+def download_fits(path, urls, *, moment0=False):
+    """Only publish a cached file after checking the requested FITS product."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        return path
+    errors = []
+    for url in urls:
+        print('Downloading:', url, flush=True)
+        try:
+            downloaded = download_file(url, cache=True, timeout=240)
+            with fits.open(downloaded, memmap=True) as hdus:
+                if moment0:
+                    if not any(h.header.get('PIXTYPE') == 'HEALPIX' and h.header.get('TTYPE1') == 'NHI'
+                               for h in hdus):
+                        raise ValueError('Expected a HEALPix NHI map')
+                elif not any(h.header.get('NAXIS') == 3 and
+                             h.header.get('CTYPE3', '').upper().startswith(('VRAD', 'VELO'))
+                             for h in hdus):
+                    raise ValueError('Expected a 3D HI4PI velocity cube')
+        except (OSError, URLError, ValueError) as exc:
+            errors.append(f'{url} ({exc})')
+            continue
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            shutil.copyfile(downloaded, Path(tmp) / path.name).replace(path)
+        return path
+    raise RuntimeError(f'Failed to download {path.name} from all mirrors: ' + '; '.join(errors))
+
+
 def get_cube(name, cache):
-    cache.mkdir(parents=True, exist_ok=True)
     path = cache / Path(name).name
-    if not path.exists():
-        errors = []
-        for base in BASE_FALLBACKS:
-            url = base + quote(path.name)
-            print('Downloading:', url, flush=True)
-            try:
-                downloaded = download_file(url, cache=True, timeout=240)
-                shutil.copyfile(downloaded, path)
-                break
-            except (OSError, URLError, TimeoutError) as exc:
-                errors.append(f'{url} ({exc})')
-        else:
-            raise RuntimeError(
-                f'Failed to download HI4PI cube {path.name} from all mirrors: '
-                + '; '.join(errors)
-            )
-    return path
+    return download_fits(path, [base + quote(path.name) for base in BASE_FALLBACKS])
+
 
 def grid_points(lon, lat, sigma, radius, step):
     # Tangent-plane-like grid in longitude/latitude near the requested direction.
@@ -262,12 +277,14 @@ def compare_spectra(observation_velocity, observation_power,
     correlation = float(np.corrcoef(observed_norm[mask], reference_norm[mask])[0, 1])
     return rms, correlation, velocity, observed_norm, reference_norm
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--download-moment0', action='store_true',
+                    help='Download the NASA LAMBDA integrated NHI map to the cache and exit')
     ap.add_argument('--sweep', action='store_true',
                     help='Sweep Galactic offsets and fit an observation CSV')
-    ap.add_argument('--lon', type=float, required=True, help='Galactic longitude (degrees)')
-    ap.add_argument('--lat', type=float, required=True, help='Galactic latitude (degrees)')
+    ap.add_argument('--lon', type=float, help='Galactic longitude (degrees)')
+    ap.add_argument('--lat', type=float, help='Galactic latitude (degrees)')
     ap.add_argument('--beam', type=float, default=4.8, help='Final Gaussian FWHM (degrees)')
     ap.add_argument('--cube', type=Path, action='append', help='Local FITS cube; repeat for multiple cubes')
     ap.add_argument('--cache-dir', type=Path, default=Path('hi4pi_cache'))
@@ -289,7 +306,15 @@ def main():
         default='none',
         help='Remove a lower-envelope baseline before normalization in sweep mode',
     )
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    if args.download_moment0:
+        if args.sweep or args.cube or args.lon is not None or args.lat is not None:
+            ap.error('--download-moment0 is a separate map download and cannot extract spectra')
+        path = download_fits(args.cache_dir / Path(NASA_MOMENT0).name, [NASA_MOMENT0], moment0=True)
+        print('Integrated NHI map:', path)
+        return
+    if args.lon is None or args.lat is None:
+        ap.error('--lon and --lat are required for spectrum extraction')
     if not NATIVE_FWHM < args.beam or not 0 < args.cutoff_sigma <= 5 or not 0 < args.grid_step <= 0.5:
         ap.error('Beam must exceed 0.27 deg, cutoff-sigma in (0,5], grid-step in (0,0.5].')
     if args.sweep:

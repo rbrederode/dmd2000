@@ -152,7 +152,7 @@ def snr_colour_norm(cells, stretch='linear', snr_max=None):
 
 
 def plot_hi_snr_map(cells, l_step=5., b_step=5., cmap='viridis', title=None, snr_limits=None,
-                    *, snr_max=None, stretch='linear', cell_shape='rectangle'):
+                    *, snr_max=None, stretch='linear', cell_shape='rectangle', show_pointings=True):
     measurements = list(cells)
     cells = mean_cells(measurements, l_step, b_step, cell_shape)
     if not cells:
@@ -172,8 +172,9 @@ def plot_hi_snr_map(cells, l_step=5., b_step=5., cmap='viridis', title=None, snr
     collection = PatchCollection(patches, array=np.asarray(values), cmap=cmap, norm=norm,
                                  edgecolor='white', linewidth=.3)
     axis.add_collection(collection)
-    axis.scatter(wrap_lon_deg([point['l'] for point in measurements]) * np.pi / 180,
-                 np.radians([point['b'] for point in measurements]), s=9, color='black', zorder=4)
+    if show_pointings:
+        axis.scatter(wrap_lon_deg([point['l'] for point in measurements]) * np.pi / 180,
+                     np.radians([point['b'] for point in measurements]), s=9, color='black', zorder=4, gid='pointings')
     axis.xaxis.set_major_formatter(FuncFormatter(lambda radians, position: f'{-np.degrees(radians):g}°'))
     axis.set_facecolor('white')
     axis.grid(True, alpha=.35)
@@ -187,8 +188,10 @@ def plot_hi_snr_map(cells, l_step=5., b_step=5., cmap='viridis', title=None, snr
     return figure, axis
 
 
-def plot_hi_snr_map_from_csv(path, *, l_step=5., b_step=5., title=None, snr_max=None, stretch='linear', cell_shape='rectangle'):
-    return plot_hi_snr_map(read_snr_csv(path), l_step, b_step, title=title, snr_max=snr_max, stretch=stretch, cell_shape=cell_shape)
+def plot_hi_snr_map_from_csv(path, *, l_step=5., b_step=5., title=None, snr_max=None, stretch='linear',
+                             cell_shape='rectangle', show_pointings=True):
+    return plot_hi_snr_map(read_snr_csv(path), l_step, b_step, title=title, snr_max=snr_max,
+                           stretch=stretch, cell_shape=cell_shape, show_pointings=show_pointings)
 
 
 def main(argv=None):
@@ -197,6 +200,7 @@ def main(argv=None):
     parser.add_argument('--l-step', type=float, default=5., help='Cell width in degrees (default 5)')
     parser.add_argument('--b-step', type=float, default=5., help='Cell height in degrees (default 5)')
     parser.add_argument('--cell-shape', choices=('rectangle', 'diamond'), default='rectangle')
+    parser.add_argument('--hide-pointings', action='store_true', help='Hide the black dots marking measurement positions')
     parser.add_argument('--snr-max', type=float, help='Fixed positive colour maximum; default max for <30 cells, P99 otherwise')
     parser.add_argument('--stretch', choices=('linear', 'asinh', 'log'), default='linear',
                         help='Colour stretch only; log uses log(1+SNR) to include zero')
@@ -204,7 +208,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         figure, _ = plot_hi_snr_map_from_csv(args.csv, l_step=args.l_step, b_step=args.b_step,
-                                            snr_max=args.snr_max, stretch=args.stretch, cell_shape=args.cell_shape)
+                                            snr_max=args.snr_max, stretch=args.stretch, cell_shape=args.cell_shape,
+                                            show_pointings=not args.hide_pointings)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     if args.output:

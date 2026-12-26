@@ -9,6 +9,7 @@ import tempfile
 from matplotlib import pyplot as plt
 from obs.dist_map import plot_hi_snr_map_from_csv, _validate_steps
 
+CLEAN_MAP = 'distribution-no-pointings.png'
 COLUMNS = ('scan_id', 'gain_db', 'integration_time_s', 'centre_freq_hz', 'sample_rate_hz',
            'galactic_longitude_deg', 'galactic_latitude_deg', 'velocity_snr', 'frequency_snr')
 
@@ -58,11 +59,12 @@ def export_distribution(result, out):
         result.get('views', {}).pop('distribution', None)
         (out / 'distribution.csv').unlink(missing_ok=True)
         (out / 'distribution.png').unlink(missing_ok=True)
+        (out / CLEAN_MAP).unlink(missing_ok=True)
         return
     if any(any(row.get(key) is None for key in ('gain_db', 'integration_s', 'centre_freq_hz', 'sample_rate_hz')) for row in rows):
         result.pop('distribution', None)
         result.get('views', {}).pop('distribution', None)
-        for name in ('distribution.csv', 'distribution.png'):
+        for name in ('distribution.csv', 'distribution.png', CLEAN_MAP):
             (out / name).unlink(missing_ok=True)
         warning = 'Reprocess this observation once to cache acquisition details for the SNR Distribution export.'
         if warning not in result.setdefault('warnings', []):
@@ -85,6 +87,8 @@ def render_map(result, out, options):
     out = Path(out)
     path = out / 'distribution.png'
     path.unlink(missing_ok=True)
+    (out / CLEAN_MAP).unlink(missing_ok=True)
+    result['distribution'].pop('clean_map', None)
     result['views'].pop('distribution', None)
     result['distribution'].update(options)
     result['distribution'].pop('points', None)
@@ -125,6 +129,12 @@ def render_map(result, out, options):
                                    x=float(px / figure.bbox.width), y=float(1 - py / figure.bbox.height)))
             result['distribution']['points'] = points
             figure.savefig(path, dpi=150)
+            # Reuse the same projection, colour scale and cells for the map-only view.
+            for artist in axis.collections:
+                if artist.get_gid() == 'pointings':
+                    artist.set_visible(False)
+            figure.savefig(out / CLEAN_MAP, dpi=150)
+            result['distribution']['clean_map'] = CLEAN_MAP
             result['distribution']['colour_limits'] = [float(axis.collections[0].norm.vmin), float(axis.collections[0].norm.vmax)]
         finally:
             plt.close(figure)

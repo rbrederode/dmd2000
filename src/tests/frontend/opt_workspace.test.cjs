@@ -132,7 +132,7 @@ async function workspace({ distributionAvailable = false, distributionFailure = 
             { id: 'load', scan_id: 'load-scan', kind: 'LOAD', views: {timeline: 'load-timeline.png', timeline_seconds: 'load-timeline-seconds.png'} }], views: {frequency: 'frequency.png', timeline: 'timeline.png', timeline_seconds: 'timeline-seconds.png'}, warnings: [] } };
         data.result.animation_default_interval_ms = animationDefault;
         if (distributionAvailable) {
-          data.result.distribution = {csv:'distribution.csv', snr_column:'velocity_snr',l_step:15,b_step:15,cell_shape:'diamond',stretch:'log',aggregates:2, points:[{aggregate_id:'sky', scan_id:'sky-scan', longitude:30, latitude:0, x:.4, y:.45}, {aggregate_id:'sky2', scan_id:'sky2-scan', longitude:30, latitude:0, x:.4, y:.45}]};
+          data.result.distribution = {csv:'distribution.csv', clean_map:'distribution-no-pointings.png', snr_column:'velocity_snr',l_step:15,b_step:15,cell_shape:'diamond',stretch:'log',aggregates:2, points:[{aggregate_id:'sky', scan_id:'sky-scan', longitude:30, latitude:0, x:.4, y:.45}, {aggregate_id:'sky2', scan_id:'sky2-scan', longitude:30, latitude:0, x:.4, y:.45}]};
           data.result.views.distribution = 'distribution.png';
         }
         for (const owner of [data.result, ...data.result.aggregates]) {
@@ -1191,6 +1191,31 @@ test('navigation and overlay toggles do not apply pending shared analysis settin
   assert.equal(app.element('replot').disabled,false);
 });
 
+
+test('Clearing Show Pointings expands the clean map and Open image follows the displayed PNG', async () => {
+  const app = await workspace({distributionAvailable:true});
+  await app.select(); await app.element('process').listeners.click[0](); await new Promise(setImmediate);
+  app.tabs.distribution.listeners.click[0]();
+  const el = app.element;
+  assert.equal(el('show-pointings').checked, true);
+  assert.equal(el('show-pointings').disabled, false);
+  assert.equal(el('distribution-dots').hidden, false);
+  assert.equal(el('distribution-preview').hidden, false);
+  const selected = el('distribution-scan').value;
+  for (const hidden of [true, false]) {
+    el('show-pointings').checked = !hidden;
+    el('show-pointings').listeners.change[0]();
+    assert.equal(el('distribution-preview').hidden, hidden);
+    assert.equal(el('distribution-dots').hidden, hidden);
+    assert.equal(el('distribution-explorer').classes.has('is-map-only'), hidden);
+    assert.equal(el('image-link').href, el('distribution-image').src);
+    assert.ok(el('image-link').href.endsWith(hidden ? 'distribution-no-pointings.png' : 'distribution.png'));
+    assert.equal(el('distribution-scan').value, selected);
+  }
+  app.tabs.frequency.listeners.click[0]();
+  assert.equal(el('distribution-csv').hidden, true);
+  assert.equal(el('distribution-pointings').hidden, true);
+});
 
 test('SNR Distribution stays visible and redraws cached measurements with separate map settings', async () => {
   const absent = await workspace();

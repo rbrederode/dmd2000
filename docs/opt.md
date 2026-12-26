@@ -307,7 +307,14 @@ ranges and configured noise policy as the standard individual Frequency and
 Velocity annotations. Their returned measurements are retained and reused for
 export, rather than remeasured by the map code. An unavailable measurement is
 blank, not zero; an aggregate remains in the CSV even if one SNR is unavailable.
-The PNG is `distribution.png`; both files are included in the ZIP. Updating
+
+**Show Pointings** displays the measurement dots and selected spectrum by default.
+Clear **Show Pointings** to remove the dots and selection ring, hide the spectrum
+preview and expand the map to the full plot width. **Open image** beside **Download CSV**
+opens the corresponding full-resolution PNG. For older results that already
+include the CSV, select **Update map** once to generate the second PNG.
+
+The ZIP includes the CSV, `distribution.png` and `distribution-no-pointings.png`. Updating
 spectral plots refreshes both SNR columns and the map. Existing processed jobs
 need one reprocessing run to cache the additional acquisition metadata.
 

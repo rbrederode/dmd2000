@@ -368,6 +368,7 @@
       ["Upper SNR", "The scale always starts at zero. Enter a positive upper limit for comparison across maps, or leave Automatic: the maximum for fewer than 30 populated cells, otherwise their 99th percentile. Limits use cell averages; clipped values are marked on the colour bar."],
       ["Update map", "Apply map settings using the exported measurements. No scans are replayed and no SNR measurements or spectra are recalculated."],
       ["Dots and Preview", "Black dots mark original measurement positions. Click one to highlight it and show its saved spectrum, or choose Preview / an aggregate in the left list. Repeated clicks cycle measurements at identical positions. Preview uses the same saved individual view as the Frequency or Velocity tab, including selected saved LAB/terminal variants."],
+      ["Show Pointings", "Clear this checkbox to hide the dots and spectrum preview and expand the map. Open image follows this setting. Select it again to restore the selected spectrum."],
       ["Open image / Open spectrum", "Open the map or the selected saved spectrum at full size in a new browser tab."],
       ["Download CSV", "Export one row per eligible aggregate, retaining both SNR measurements, sky coordinates, gain, integration time, centre frequency and sample rate. Map controls do not alter these values."]
     ]],
@@ -417,7 +418,12 @@
     $("distribution-error").hidden = state.view !== "distribution" || !$("distribution-error").textContent;
     const locked = state.busy || !state.connected || window.DmdSession?.can_edit === false;
     for (const id of ["distribution-snr", "distribution-width", "distribution-height", "distribution-stretch", "distribution-shape", "distribution-max", "distribution-update"]) $(id).disabled = locked;
-    $("distribution-csv").hidden = !available;
+    $("distribution-csv").hidden = $("distribution-controls").hidden;
+    $("distribution-pointings").hidden = $("distribution-controls").hidden;
+    const hasCleanMap = !!state.result?.distribution?.clean_map;
+    $("show-pointings").disabled = !hasCleanMap;
+    $("pointings-hint").hidden = hasCleanMap;
+    if (!hasCleanMap) $("show-pointings").checked = true;
     if (available) $("distribution-csv").href = artifact(state.result.distribution.csv, true);
   }
   async function generateDistribution() {
@@ -539,10 +545,15 @@
       ? measured && aggregate.views.lab_terminal ? aggregate.views.lab_terminal : aggregate.views.lab
       : measured && aggregate?.views.velocity_terminal ? aggregate.views.velocity_terminal : aggregate?.views.velocity;
   }
-  function renderDistributionExplorer() {
+  function renderDistributionExplorer(url, mapOnly) {
     const distribution = state.result.distribution;
     const points = (distribution.points || []).filter(point => point.aggregate_id);
-    $("distribution-image").src = artifact(state.result.views.distribution);
+    $("distribution-image").src = url;
+    $("distribution-image").alt = mapOnly ? "SNR distribution without pointings" : "SNR distribution; select a measurement dot to inspect its spectrum";
+    $("distribution-explorer").classList.toggle("is-map-only", mapOnly);
+    $("distribution-preview").hidden = mapOnly;
+    $("distribution-dots").hidden = mapOnly;
+    if (mapOnly) return;
     $("distribution-scan").innerHTML = points.map(point => `<option value="${esc(point.aggregate_id)}">${esc(point.scan_id)}</option>`).join("");
     const aggregate = selectedAggregate();
     $("distribution-scan").value = aggregate?.id || "";
@@ -633,6 +644,8 @@
       name = individualVelocityImage(aggregate);
     }
     else name = state.result?.views[state.view];
+    const mapOnly = state.view === "distribution" && !$("show-pointings").checked && !!state.result?.distribution?.clean_map;
+    if (mapOnly) name = state.result.distribution.clean_map;
     if (name && state.completedJob) {
       const url = artifact(name);
       $("plot").src = url;
@@ -642,7 +655,7 @@
       if (state.view === "distribution") {
         $("plot").hidden = true;
         $("distribution-explorer").hidden = false;
-        renderDistributionExplorer();
+        renderDistributionExplorer(url, mapOnly);
       }
     } else {
       $("placeholder").hidden = false;
@@ -930,6 +943,7 @@
     state.list = "aggregates";
     selectRow(ids[next]);
   });
+  $("show-pointings").addEventListener("change", renderView);
   $("distribution-update").addEventListener("click", generateDistribution);
   $("pointing-show-sky").addEventListener("click", () => { state.pointingDisplay = "sky"; renderView(); });
   $("pointing-show-animation").addEventListener("click", () => { state.pointingDisplay = "animation"; renderView(); });

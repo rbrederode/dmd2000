@@ -104,9 +104,26 @@ Catalogue lookup tries the configured Astroquery VizieR server first, then the
 Harvard and IDIA mirrors, with a 30-second request timeout per server. Network
 errors, empty responses and invalid catalogue tables trigger fallback. The
 utility reports each attempted server and includes individual errors if all
-fail. Catalogue mirrors supply the tile index; FITS cube downloads still use
-the CDS archive addresses and can fail independently. Supplying `--cube`
-bypasses both catalogue lookup and downloads.
+fail. Cube downloads try the two CDS archive addresses followed by the Harvard
+and IDIA VizieR file paths. A server can supply the catalogue even when its
+cube files are unavailable. Supplying `--cube` bypasses both catalogue lookup
+and downloads.
+
+## NASA LAMBDA integrated map
+
+Download the [NASA LAMBDA moment-zero map](https://lambda.gsfc.nasa.gov/data/foregrounds/ebv_2017/mom0_-90_90_1024.hpx.fits)
+without querying VizieR.
+
+```bash
+python src/sdk/util/hi4pi.py --download-moment0 --cache-dir hi4pi_cache
+```
+
+The command saves `mom0_-90_90_1024.hpx.fits` in the cache and exits.
+The [FITS header](https://lambda.gsfc.nasa.gov/cgi-bin/fitsheader.cgi?fitsfile=/data/foregrounds/ebv_2017/mom0_-90_90_1024.hpx.fits)
+describes a HEALPix table containing one integrated H I column density
+(`NHI`, cm⁻²) per sky pixel. The integration removes the velocity axis, so
+this map cannot supply spectra for extraction or fitting. Keep it separate
+from the CAR cubes passed to `--cube`.
 
 ## Galactic-coordinate sweep
 
@@ -214,8 +231,9 @@ dish axis or feed position.
 | Parameter | Meaning |
 |---|---|
 | `--sweep` | Run observation fitting instead of single-position extraction. |
-| `--lon` | Nominal Galactic longitude in degrees; required. |
-| `--lat` | Nominal Galactic latitude in degrees; required. |
+| `--download-moment0` | Download the NASA integrated map and exit. |
+| `--lon` | Galactic longitude in degrees, required for spectra. |
+| `--lat` | Galactic latitude in degrees, required for spectra. |
 | `--beam` | Final Gaussian beam FWHM in degrees; default `4.8`. |
 | `--cube` | Local FITS cube; repeat for multiple cubes. |
 | `--cache-dir` | Directory for downloaded HI4PI cubes; default `hi4pi_cache`. |

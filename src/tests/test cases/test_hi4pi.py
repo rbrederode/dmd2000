@@ -89,7 +89,7 @@ def test_no_nearby_tiles_does_not_trigger_server_fallback(monkeypatch):
 
 def test_get_cube_uses_car_projection_directory_and_reuses_local_copy(tmp_path, monkeypatch):
     cached = tmp_path / 'download.fits'
-    cached.write_bytes(b'FITS download')
+    fits.PrimaryHDU(np.ones((2, 2, 2)), fits.Header({'CTYPE3': 'VRAD'})).writeto(cached)
     requested = []
 
     def download(url, **kwargs):
@@ -124,3 +124,37 @@ def test_extract_recovers_constant_brightness_and_radio_velocity_axis(tmp_path):
 
     np.testing.assert_allclose(velocity, [-2, -1, 0])
     np.testing.assert_allclose(temperature, [5, 10, 15])
+
+
+def test_nasa_map_download_is_separate_from_cube_fallbacks(tmp_path, monkeypatch):
+    source = tmp_path / 'map.fits'
+    table = fits.BinTableHDU.from_columns([fits.Column(name='NHI', format='E', array=[1.])])
+    table.header['PIXTYPE'] = 'HEALPIX'
+    table.writeto(source)
+    requests = []
+
+    def download(url, **kwargs):
+        requests.append(url)
+        return str(source)
+
+    monkeypatch.setattr(hi4pi, 'download_file', download)
+    hi4pi.main(['--download-moment0', '--cache-dir', str(tmp_path)])
+    assert requests == [hi4pi.NASA_MOMENT0]
+    assert (tmp_path / 'mom0_-90_90_1024.hpx.fits').read_bytes() == source.read_bytes()
+    with pytest.raises(RuntimeError, match='3D HI4PI velocity cube'):
+        hi4pi.get_cube('CAR_E02.fits', tmp_path)
+    assert not (tmp_path / 'CAR_E02.fits').exists()
+    assert requests[1:] == [base + 'CAR_E02.fits' for base in hi4pi.BASE_FALLBACKS]
+
+
+def test_get_cube_tries_vizier_file_mirrors_after_cds_errors(tmp_path, monkeypatch):
+    source = tmp_path / 'cube.fits'
+    fits.PrimaryHDU(np.ones((2, 2, 2)), fits.Header({'CTYPE3': 'VELO-LSR'})).writeto(source)
+
+    def download(url, **kwargs):
+        if url != 'https://vizier.idia.ac.za/ftp/cats/J/A+A/594/A116/CUBES/GAL/CAR/CAR_E02.fits':
+            raise OSError('unavailable')
+        return str(source)
+
+    monkeypatch.setattr(hi4pi, 'download_file', download)
+    assert hi4pi.get_cube('CAR_E02.fits', tmp_path).read_bytes() == source.read_bytes()

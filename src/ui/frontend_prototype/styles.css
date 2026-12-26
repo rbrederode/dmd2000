@@ -1334,7 +1334,7 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 
 /* Keep Distribution controls below the metadata, with room to wrap. */
 .opt-plot-head:has(#opt-distribution-controls:not([hidden])) > .zk-actions { grid-column:1 / -1; grid-row:3; justify-content:flex-start; flex-wrap:wrap; margin-top:8px; min-width:0; }
-#opt-distribution-controls { flex-wrap:wrap; gap:12px 16px; min-width:0; }
+#opt-distribution-controls { flex-basis:100%; flex-wrap:wrap; gap:12px 16px; min-width:0; }
 #opt-distribution-controls label:not([hidden]) { flex-direction:column; align-items:flex-start; gap:5px; font-size:12px; }
 #opt-distribution-controls :is(input, select) { box-sizing:border-box; height:34px; padding:5px 8px; line-height:22px; flex-shrink:0; }
 #opt-distribution-controls select { width:140px; }
@@ -1342,6 +1342,11 @@ button:disabled { cursor:not-allowed; opacity:.45; }
 #opt-distribution-controls { align-items:flex-end; }
 #opt-distribution-controls .zk-btn { box-sizing:border-box; min-height:34px; }
 #opt-distribution-max { width:150px; }
+.opt-image-actions, #opt-distribution-pointings:not([hidden]) { display:inline-flex; align-items:center; gap:8px; }
+.opt-image-actions:not(:has(a:not([hidden]))) { display:none; }
+#opt-distribution-pointings:not([hidden]) { flex-wrap:wrap; gap:8px 16px; }
+#opt-distribution-pointings label { font-size:12px; cursor:pointer; }
+#opt-distribution-explorer.is-map-only { grid-template-columns:minmax(0,1fr); }
 
 /* The image and its hit targets share one responsive coordinate system. */
 #opt-distribution-explorer[hidden] { display:none; }

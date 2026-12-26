@@ -182,8 +182,9 @@ def test_full_opt_worker_exports_matching_metrics_and_refreshes_them_from_cache(
     assert float(exported['velocity_snr']) == pytest.approx(row['velocity_metrics']['peak_snr'])
     assert float(exported['frequency_snr']) == pytest.approx(row['frequency_metrics']['peak_snr'])
     assert float(exported['gain_db']) == 35 and float(exported['integration_time_s']) == 3
+    assert result['distribution']['clean_map'] in result['files']
     with zipfile.ZipFile(job / 'out/results.zip') as archive:
-        assert {'distribution.csv','distribution.png'} <= set(archive.namelist())
+        assert {'distribution.csv', 'distribution.png', 'distribution-no-pointings.png'} <= set(archive.namelist())
     # Plot updates replay only cached native spectra, never the physical scan processing.
     monkeypatch.setattr(opt_worker, 'process_observation', lambda *a, **k: pytest.fail('physical scan replay'))
     updated = tmp_path / 'updated'; updated.mkdir()
@@ -322,12 +323,29 @@ def test_cells_clip_at_mollweide_seam_and_poles(shape):
         assert np.ptp(vertices[:, 0]) <= 10
 
 
+@pytest.mark.parametrize("flags, expected", [([], True), (["--hide-pointings"], False)])
+def test_standalone_map_pointings(tmp_path, monkeypatch, flags, expected):
+    from obs.dist_map import main
+
+    source = tmp_path / 'measurements.csv'
+    source.write_text('long,lat,snr\n30,10,4\n30,10,8\n')
+    monkeypatch.setattr(plt, 'show', lambda: None)
+    main(['--csv', str(source), *flags])
+    figure = plt.gcf()
+    try:
+        layers = figure.axes[0].collections
+        assert any(layer.get_gid() == 'pointings' for layer in layers) == expected
+        np.testing.assert_allclose(layers[0].get_array(), [6.])
+    finally:
+        plt.close(figure)
+
+
 def test_original_measurement_dots_and_click_coordinates_match_saved_png(tmp_path):
     from PIL import Image
     first = aggregate('first', id='aggregate-one')
     second = aggregate('second', id='aggregate-two')
-    first.update(longitude=31., latitude=2.)
-    second.update(longitude=31., latitude=2.)
+    first.update(longitude=31., latitude=12.)
+    second.update(longitude=31., latitude=12.)
     result = dict(observation='test', aggregates=[first, second], views={},
                   distribution=dict(cell_shape='diamond', l_step=10, b_step=10))
     export_distribution(result, tmp_path)
@@ -336,14 +354,17 @@ def test_original_measurement_dots_and_click_coordinates_match_saved_png(tmp_pat
     assert len(points) == 2  # Keep both measurements although they share a cell and position.
     assert points[0]['aggregate_id'] == 'aggregate-one'
     assert points[1]['aggregate_id'] == 'aggregate-two'
-    assert points[0]['longitude'] == 31 and points[0]['latitude'] == 2
+    assert points[0]['longitude'] == 31 and points[0]['latitude'] == 12
     assert points[0]['x'] == points[1]['x'] and points[0]['y'] == points[1]['y']
     image = np.asarray(Image.open(tmp_path / 'distribution.png').convert('RGB'))
+    clean = np.asarray(Image.open(tmp_path / result['distribution']['clean_map']).convert('RGB'))
+    assert clean.shape == image.shape
     height, width = image.shape[:2]
     for point in points:
         assert 0 < point['x'] < 1 and 0 < point['y'] < 1
         x, y = round(point['x'] * width), round(point['y'] * height)
         assert np.any(np.all(image[y-3:y+4, x-3:x+4] < 35, axis=2))
+        assert not np.any(np.all(clean[y-3:y+4, x-3:x+4] < 35, axis=2))
     first['velocity_metrics'] = None
     export_distribution(result, tmp_path)
     assert [point['aggregate_id'] for point in result['distribution']['points']] == ['aggregate-two']
