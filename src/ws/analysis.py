@@ -2,7 +2,10 @@
 
 Run from the repository root::
 
-    python src/ws/analysis.py logs/weather --threshold 15 --output weather_daily.csv
+    python src/ws/analysis.py logs/weather --threshold_wind_gust 10 --output weather_daily.csv
+
+CSV rows 1 and 2 give the four wind settings and their effective values.
+Row 3 contains the daily headings, followed by one row per station and UTC day.
 
 Optional --start_date and --end_date use inclusive UTC dates (YYYY-MM-DD).
 Without a start date, include the earliest readings; the end defaults to today UTC.
@@ -16,6 +19,11 @@ A gust starts strictly above the threshold and ends strictly below it. Equality
 and missing readings leave its state unchanged. A gust crossing midnight is
 counted only on its starting day; gaps do not establish that a gust ended.
 The first available above-threshold reading counts as a gust start.
+time_above_threshold sums elapsed gust time per UTC day (HH:MM:SS.sss).
+An open gust is measured through the station's last recorded poll.
+time_in_wind_stow estimates the shared Dish Manager wind and missing-data
+alarm duration. The same daily total appears on each station row. Weather
+logs do not contain precipitation or actual dish movements.
 """
 
 import argparse
@@ -27,8 +35,9 @@ import sqlite3
 import sys
 import tempfile
 import zipfile
+from collections import defaultdict, deque
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterable, Iterator
 
@@ -36,7 +45,7 @@ from typing import BinaryIO, Iterable, Iterator
 COLUMNS = (
     "date", "weather_station_id", "sample_count", "min_wind_m_s",
     "max_wind_m_s", "avg_wind_m_s", "time_of_max_wind_utc",
-    "readings_above_threshold", "threshold_m_s", "gust_count",
+    "readings_above_threshold", "time_above_threshold", "time_in_wind_stow", "gust_count",
     "first_reading_datetime_utc", "last_reading_datetime_utc",
 )
 LOG_NAME = re.compile(r".+\.log(?:\.\d{4}-\d{2}-\d{2}(?:\.zip)?)?$")
@@ -158,6 +167,74 @@ def read_logs(paths: Iterable[Path], encoding: str = "utf-8",
             connection.close()
 
 
+def format_duration(value: timedelta) -> str:
+    """Format elapsed time without wrapping a full day to 00:00:00."""
+    milliseconds = value // timedelta(milliseconds=1)
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02}:{minutes:02}:{seconds:02}.{millis:03}"
+
+
+class WindStow:
+    """Replay the pooled WeatherStationList alarm between log events.
+
+    Both arrivals and expirations can change the mean. Evaluate each interval
+    using its remaining readings, even if no new sample arrived during it.
+    """
+    def __init__(self, threshold_wind_gust: float, threshold_wind_avg: float,
+                 threshold_wind_count: int, rolling_window: int):
+        for name, value in (("threshold_wind_gust", threshold_wind_gust),
+                            ("threshold_wind_avg", threshold_wind_avg)):
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
+        if type(threshold_wind_count) is not int or threshold_wind_count < 0:
+            raise ValueError("threshold_wind_count must be a non-negative integer")
+        if type(rolling_window) is not int or not 0 < rolling_window <= timedelta.max.days * 86400:
+            raise ValueError("rolling_window must be a positive number of seconds")
+        self.window = timedelta(seconds=rolling_window)
+        self.threshold_wind_gust = threshold_wind_gust
+        self.threshold_wind_avg = threshold_wind_avg
+        self.threshold_wind_count = threshold_wind_count
+        self.samples = deque()
+        self.gust_count = 0
+        self.last = None
+        self.totals = defaultdict(timedelta)
+
+    def _active(self) -> bool:
+        # After the first poll, an empty window means the data timeout elapsed.
+        if not self.samples or self.gust_count > self.threshold_wind_count:
+            return True
+        winds = [r.wind for r in self.samples if r.wind is not None]
+        return bool(winds) and sum(winds) / len(winds) > self.threshold_wind_avg
+
+    def _advance(self, end: datetime) -> None:
+        start = self.last
+        self.last = end
+        if start is None or start == end or not self._active():
+            return
+        while start.date() < end.date():
+            midnight = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            self.totals[start.date()] += midnight - start
+            start = midnight
+        self.totals[start.date()] += end - start
+
+    def add(self, reading: Reading) -> None:
+        now = reading.timestamp
+        # A reading at the cutoff contributes up to its expiry instant.
+        # Removing it before the next interval adds no time at the boundary.
+        while self.samples and now - self.samples[0].timestamp >= self.window:
+            expired = self.samples[0]
+            self._advance(expired.timestamp + self.window)
+            self.samples.popleft()
+            if expired.wind is not None and expired.wind > self.threshold_wind_gust:
+                self.gust_count -= 1
+        self._advance(now)
+        self.samples.append(reading)
+        if reading.wind is not None and reading.wind > self.threshold_wind_gust:
+            self.gust_count += 1
+
+
 @dataclass
 class DailySummary:
     day: date
@@ -172,6 +249,8 @@ class DailySummary:
     maximum_time: datetime | None = None
     above_count: int = 0
     gust_count: int = 0
+    time_above_threshold: timedelta = timedelta()
+    time_in_wind_stow: timedelta = timedelta()
 
     def add(self, reading: Reading, threshold: float, gust_started: bool) -> None:
         self.sample_count += 1
@@ -188,7 +267,7 @@ class DailySummary:
         self.above_count += int(wind > threshold)
         self.gust_count += int(gust_started)
 
-    def row(self, threshold: float) -> list:
+    def row(self) -> list:
         def number(value):
             return "" if value is None else f"{value:.6f}"
 
@@ -197,37 +276,51 @@ class DailySummary:
             number(self.minimum), number(self.maximum),
             number(self.mean if self.valid_count else None),
             self.maximum_time.time().isoformat(timespec="milliseconds") if self.maximum_time else "",
-            self.above_count, threshold, self.gust_count,
+            self.above_count, format_duration(self.time_above_threshold),
+            format_duration(self.time_in_wind_stow), self.gust_count,
             self.first.isoformat(timespec="milliseconds"),
             self.last.isoformat(timespec="milliseconds"),
         ]
 
 
-def daily_summaries(readings: Iterable[Reading], threshold: float) -> Iterator[DailySummary]:
-    """Aggregate chronological readings, retaining only one day's summaries."""
-    if not math.isfinite(threshold) or threshold < 0:
-        raise ValueError("threshold must be finite and non-negative")
-    summaries = {}
-    gust_active = {}
-    current_day = None
+def daily_summaries(readings: Iterable[Reading], threshold_wind_gust: float,
+                    threshold_wind_avg: float = 10.0, threshold_wind_count: int = 3,
+                    rolling_window: int = 30) -> Iterator[DailySummary]:
+    """Aggregate sorted readings by station and replay one shared DM alarm."""
+    stow = WindStow(threshold_wind_gust, threshold_wind_avg, threshold_wind_count, rolling_window)
+    summaries = []
+    latest = {}
+    gust_start = {}
     for reading in readings:
-        day = reading.timestamp.date()
-        if current_day is not None and day != current_day:
-            yield from (summaries[key] for key in sorted(summaries))
-            summaries.clear()
-        current_day = day
-        active = gust_active.get(reading.station_id, False)
-        started = reading.wind is not None and reading.wind > threshold and not active
+        stow.add(reading)
+        station = reading.station_id
+        now = reading.timestamp
+        day = now.date()
+        summary = latest.get(station)
+        if summary is None or summary.day != day:
+            # Wait for this station's next poll before extending through midnight.
+            # A different station reporting tomorrow cannot extend this one's log.
+            if station in gust_start:
+                start = gust_start[station]
+                midnight = start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+                summary.time_above_threshold += midnight - start
+                gust_start[station] = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            summary = latest[station] = DailySummary(day, station, now, now)
+            summaries.append(summary)
+
+        started = reading.wind is not None and reading.wind > threshold_wind_gust and station not in gust_start
         if started:
-            gust_active[reading.station_id] = True
-        elif reading.wind is not None and reading.wind < threshold:
-            gust_active[reading.station_id] = False
-        if reading.station_id not in summaries:
-            summaries[reading.station_id] = DailySummary(
-                day, reading.station_id, reading.timestamp, reading.timestamp
-            )
-        summaries[reading.station_id].add(reading, threshold, started)
-    yield from (summaries[key] for key in sorted(summaries))
+            gust_start[station] = now
+        elif reading.wind is not None and reading.wind < threshold_wind_gust and station in gust_start:
+            summary.time_above_threshold += now - gust_start.pop(station)
+        summary.add(reading, threshold_wind_gust, started)
+
+    for station, start in gust_start.items():
+        summary = latest[station]
+        summary.time_above_threshold += summary.last - start
+    for summary in sorted(summaries, key=lambda row: (row.day, row.station_id)):
+        summary.time_in_wind_stow = stow.totals[summary.day]
+        yield summary
 
 
 def parse_date(value: str) -> date:
@@ -243,7 +336,14 @@ def parse_date(value: str) -> date:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("inputs", nargs="+", type=Path, help="weather log directories, plain logs or ZIP archives")
-    parser.add_argument("--threshold", required=True, type=float, help="wind threshold in m/s (strictly exceeded)")
+    parser.add_argument("--threshold_wind_gust", "--threshold", required=True, type=float,
+                        help="gust speed threshold in m/s (strictly exceeded)")
+    parser.add_argument("--threshold_wind_avg", type=float, default=10.0,
+                        help="mean wind threshold in m/s (default: 10)")
+    parser.add_argument("--threshold_wind_count", type=int, default=3,
+                        help="gust sample count to exceed (default: 3, alarms on the fourth)")
+    parser.add_argument("--rolling_window", type=int, default=30,
+                        help="alarm window and missing-data timeout in seconds (DM threshold_timeout, default: 30)")
     parser.add_argument("--output", type=Path, default=Path("weather_daily.csv"), help="summary CSV (default: weather_daily.csv)")
     parser.add_argument("--encoding", default="utf-8", help="input log encoding, e.g. latin-1 (default: utf-8); CSV output is UTF-8")
     parser.add_argument("--skip-invalid-lines", action="store_true", help="warn and skip malformed readings; default is to stop (decoding errors still stop)")
@@ -272,16 +372,25 @@ def main(argv: list[str] | None = None) -> int:
                                          prefix=".weather-summary-", suffix=".csv", delete=False) as stream:
             temporary = Path(stream.name)
             writer = csv.writer(stream)
+            settings = {
+                "threshold_wind_gust": args.threshold_wind_gust,
+                "threshold_wind_avg": args.threshold_wind_avg,
+                "threshold_wind_count": args.threshold_wind_count,
+                "rolling_window": args.rolling_window,
+            }
+            writer.writerow(settings.keys())
+            writer.writerow(settings.values())
             writer.writerow(COLUMNS)
             count = 0
-            for summary in daily_summaries(read_logs(paths, args.encoding, args.skip_invalid_lines), args.threshold):
+            readings = read_logs(paths, args.encoding, args.skip_invalid_lines)
+            for summary in daily_summaries(readings, **settings):
                 # Filter summaries so earlier readings still establish whether a
                 # gust crossing the start boundary began on a preceding day.
                 if args.start_date is not None and summary.day < args.start_date:
                     continue
                 if summary.day > args.end_date:
                     break
-                writer.writerow(summary.row(args.threshold))
+                writer.writerow(summary.row())
                 count += 1
         os.replace(temporary, output)
         print(f"Wrote {count} daily summary rows to {output}")

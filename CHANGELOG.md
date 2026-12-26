@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add the [Meteostat command-line utility](docs/meteostat.md) to download hourly weather observations for a station over an inclusive UTC date range. The CSV leaves missing readings blank and includes wind speed and peak gusts in both km/h and m/s.
+
+- Add km/h and mph beside m/s and knots in the weather station display. The selected unit applies to wind readings, thresholds and the chart.
+
+- Weather analysis CSVs now record the four wind settings and their values in rows 1 and 2. Daily headings move to row 3 and the repeated `threshold_m_s` column is removed.
+
+- Estimate daily `time_in_wind_stow` from pooled weather readings using the rolling mean, gust sample count and missing-data timeout. Configure the replay with `--threshold_wind_gust` (formerly `--threshold`), `--threshold_wind_avg`, `--threshold_wind_count` and `--rolling_window`.
+
+- Add `time_above_threshold` to daily weather CSVs. Sum elapsed gust time per station from reading timestamps and split intervals at UTC midnight.
+
 - Limit last-error previews to 500 characters across Status and Executions. Click a truncated message to open the full error at its first line. Copy the entire message from either the preview or the dialog header.
 
 - SDP now checks the observation, target and frequency scan identity for scheduled OST samples just as it does for ODT. Late samples from a previous target can no longer start or update the next scheduled scan.

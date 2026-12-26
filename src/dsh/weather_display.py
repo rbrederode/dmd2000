@@ -38,6 +38,8 @@ FIG_SIZE = (14, 7)
 class WeatherDisplay:
     """Live display for a single weather station using the rolling WeatherStationList samples."""
 
+    WIND_FACTORS = {"m/s": 1.0, "knots": 3600.0 / 1852.0, "km/h": 3.6, "mph": 3600.0 / 1609.344}
+
     ATTR_ROWS = [
         ("Timeout", "Age"),
         ("Wind Avg", "Wind Avg"),
@@ -114,10 +116,18 @@ class WeatherDisplay:
             logger.debug(f"Weather display for {self.ws.ws_id} could not show figure window: {exc}")
 
     def _init_unit_selector(self):
-        unit_ax = self.fig.add_axes([0.07, 0.015, 0.12, 0.06])
+        unit_ax = self.fig.add_axes([0.07, 0.015, 0.16, 0.06])
         unit_ax.set_title("Wind units", fontsize=8, loc="left", pad=2)
-        self.wind_unit_selector = RadioButtons(unit_ax, ("m/s", "knots"))
-        for label in self.wind_unit_selector.labels:
+        # Keep a single radio group on Matplotlib versions without grid layout.
+        self.wind_unit_selector = RadioButtons(unit_ax, tuple(self.WIND_FACTORS))
+        positions = [(0.09, 0.67), (0.09, 0.33), (0.56, 0.67), (0.56, 0.33)]
+        if unit_ax.collections:
+            unit_ax.collections[0].set_offsets(positions)
+        else:  # Matplotlib before 3.7 draws individual circles.
+            for circle, position in zip(unit_ax.patches, positions):
+                circle.set_center(position)
+        for label, (x, y) in zip(self.wind_unit_selector.labels, positions):
+            label.set_position((x + 0.08, y))
             label.set_fontsize(8)
         self.wind_unit_selector.on_clicked(self._set_wind_unit)
 
@@ -129,7 +139,7 @@ class WeatherDisplay:
 
     @property
     def _wind_unit_factor(self) -> float:
-        return 3600.0 / 1852.0 if self.wind_unit == "knots" else 1.0
+        return self.WIND_FACTORS[self.wind_unit]
 
     def _format_wind_speed(self, speed: float) -> str:
         return f"{speed * self._wind_unit_factor:.1f} {self.wind_unit}"
