@@ -69,7 +69,7 @@
             "short_desc": "3m Alston Dish @ Alston Observatory",
             "diameter": 3.0,
             "fd_ratio": 0.43,
-            "latitude": 53.8010,
+            "latitude": 53.801,
             "longitude": -2.5933,
             "height": 90.0,
             "feed_type": {
@@ -119,11 +119,11 @@
             "_type": "DishModel",
             "dsh_id": "dish003",
             "short_desc": "3m Alston Dish @ Jodrell Bank Observatory",
-            "diameter": 3.0,
+            "diameter": 3,
             "fd_ratio": 0.37,
             "latitude": 53.234123,
             "longitude": -2.305485,
-            "height": 77.0,
+            "height": 77,
             "feed_type": {
                 "_type": "enum.IntEnum",
                 "instance": "Feed",
@@ -157,7 +157,7 @@
                 "_type": "MD01Config",
                 "host": "192.168.0.63",
                 "port": 23,
-                "stow_alt": 84.0,
+                "stow_alt": 90.0,
                 "stow_az": 180.0,
                 "offset_alt": 0.0,
                 "offset_az": 0.0,
@@ -170,17 +170,21 @@
                 "short_way": false,
                 "last_update": {
                     "_type": "datetime",
-                    "value": "2026-01-11T13:10:03.679380+00:00"
-                }
+                    "value": "2026-12-23T09:09:08.116124+00:00"
+                },
+                "resolution": 0.1,
+                "rate_limit": 1.0
             },
             "last_update": {
                 "_type": "datetime",
-                "value": "2026-01-11T13:10:03.678667+00:00"
-            }
+                "value": "2026-12-23T09:09:08.116561+00:00"
+            },
+            "ws_id": null,
+            "driver_poll_period": 1000
         }
     ],
     "last_update": {
         "_type": "datetime",
-        "value": "2026-01-11T13:10:03.680299+00:00"
+        "value": "2026-12-23T09:09:08.116561+00:00"
     }
 }
