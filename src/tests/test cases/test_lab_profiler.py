@@ -796,3 +796,53 @@ def test_noise_diagnostics_do_not_invoke_terminal_detection(monkeypatch):
     assert result['noise_estimator'] == 'mean_rms'
     assert result['peak_snr'] == 10
     np.testing.assert_array_equal(power, original)
+
+
+def test_peak_map_grid_native_window_and_seam(tmp_path):
+    cube = write_cube(tmp_path / "lab.fit")
+    with fits.open(cube, mode="update", do_not_scale_image_data=True) as hdul:
+        hdul[0].data[55, 2, 0] = 60  # 40 K at +10 km/s
+        hdul[0].data[56, 2, 0] = 200  # Outside the window
+    out = tmp_path / "grid.csv"
+    assert lab.main(["--peak-map", "--native", "--lab-fits", str(cube),
+                     "--lon-range", "[0,360,90]", "--lat-range", "[-45,45,45]",
+                     "--vmin", "-10", "--vmax", "10", "--no-show", "--hide-pointings",
+                     "--output", str(out)]) == 0
+    rows = np.genfromtxt(out, delimiter=",", skip_header=1, usecols=(0, 1, 2, 3))
+    assert rows.shape == (12, 4)
+    np.testing.assert_allclose(rows[4], [0, 0, 40, 10])
+    assert out.with_suffix(".png").is_file()
+
+
+def test_peak_map_opt_csv_convolves_spectra_before_peak(tmp_path):
+    import csv
+    cube = write_cube(tmp_path / "lab.fit")
+    with fits.open(cube, mode="update", do_not_scale_image_data=True) as hdul:
+        hdul[0].data[50, 2, 0] = 100
+        hdul[0].data[51, 2, 1] = 110
+    source = tmp_path / "distribution.csv"
+    source.write_text("scan_id,galactic_longitude_deg,galactic_latitude_deg,velocity_snr\n"
+                      "a,0,0,999\nb,360,0,\nc,45,0,1\n")
+    out = tmp_path / "predicted.csv"
+    lab.main(["--peak-map", "--lab-fits", str(cube), "--pointings-csv", str(source),
+              "--beam", "65", "--lab-native-beam", "25", "--no-show", "--output", str(out)])
+    with out.open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["scan_id"] for row in rows] == ["a", "b", "c"]
+    with lab.LABGaussianExtractor(cube) as extractor:
+        for row in rows:
+            v, t = extractor.extract(float(row["galactic_longitude_deg"]), 0, 60)
+            assert float(row["peak_brightness_K"]) == pytest.approx(np.nanmax(t))
+            assert float(row["peak_velocity_lsr_kms"]) == v[np.nanargmax(t)]
+
+
+def test_peak_map_short_csv_and_ambiguous_inputs(tmp_path):
+    source = tmp_path / "short.csv"
+    source.write_text("\ufefflong,lat,snr\n-5,30,\n")
+    args = lab.build_parser().parse_args(["--peak-map", "--csv", str(source)])
+    assert list(lab.peak_pointings(args)) == [(355, 30, "")]
+    args.lon_range = "[0,10,5]"
+    with pytest.raises(ValueError, match="CSV or coordinate ranges"):
+        list(lab.peak_pointings(args))
+    with pytest.raises(SystemExit):
+        lab.main(["--peak-map", "--csv", str(source), "--output", str(source)])

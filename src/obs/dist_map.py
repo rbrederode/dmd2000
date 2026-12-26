@@ -152,7 +152,8 @@ def snr_colour_norm(cells, stretch='linear', snr_max=None):
 
 
 def plot_hi_snr_map(cells, l_step=5., b_step=5., cmap='viridis', title=None, snr_limits=None,
-                    *, snr_max=None, stretch='linear', cell_shape='rectangle', show_pointings=True):
+                    *, snr_max=None, stretch='linear', cell_shape='rectangle', show_pointings=True,
+                    colour_label=None):
     measurements = list(cells)
     cells = mean_cells(measurements, l_step, b_step, cell_shape)
     if not cells:
@@ -182,9 +183,12 @@ def plot_hi_snr_map(cells, l_step=5., b_step=5., cmap='viridis', title=None, snr
     axis.set_title(title or 'SNR Distribution', pad=30)
     clipped_high, clipped_low = any(v > norm.vmax for v in values), any(v < 0 for v in values)
     extend = 'both' if clipped_high and clipped_low else 'max' if clipped_high else 'min' if clipped_low else 'neither'
-    colour_name = 'log(1 + SNR)' if stretch == 'log' else stretch
+    colour_name = stretch
+    if stretch == 'log':
+        colour_name = 'log(1 + SNR)' if colour_label is None else 'log(1 + value)'
+    colour_label = colour_label or 'Mean peak SNR (linear ratio)'
     figure.colorbar(collection, ax=axis, orientation='horizontal', pad=.08, extend=extend).set_label(
-        f'Mean peak SNR (linear ratio) · {colour_name} colours · {policy}')
+        f'{colour_label} · {colour_name} colours · {policy}')
     return figure, axis
 
 

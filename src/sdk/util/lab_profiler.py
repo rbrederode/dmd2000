@@ -1,9 +1,9 @@
-"""Gaussian LAB extraction, observation fitting and predicted longitude–velocity maps.
+"""Gaussian LAB extraction, observation fitting and predicted longitude–velocity and peak brightness maps.
 
 Run ``python src/sdk/util/lab_profiler.py --help`` from the repository root.
 The cube supplies LSR velocities and brightness temperatures; no additional
 Earth-motion correction is applied. Profile/sweep beam FWHM is the Gaussian
-averaging width. In --lv mode it is the requested final beam, corrected for
+averaging width. In --lv and --peak-map modes it is the requested final beam, corrected for
 the nominal native LAB resolution. All widths use Galactic coordinate degrees.
 """
 from __future__ import annotations
@@ -12,6 +12,7 @@ import argparse
 import csv
 from dataclasses import dataclass
 import json
+from itertools import chain
 from pathlib import Path
 import sys
 
@@ -87,15 +88,21 @@ class LABGaussianExtractor:
     def __exit__(self, *exc):
         self.close()
 
-    def extract(self, l, b, fwhm):
-        if not np.all(np.isfinite([l, b, fwhm])) or fwhm <= 0 or not -90 <= b <= 90:
+    def extract(self, l, b, fwhm, *, channels=slice(None), native=False):
+        """Extract a channel slice, optionally using the nearest pixel without smoothing."""
+        if not np.all(np.isfinite([l, b, fwhm])) or (not native and fwhm <= 0) or not -90 <= b <= 90:
             raise ValueError("Coordinates and FWHM must be finite; latitude -90..90 and FWHM positive")
-        sigma = fwhm / np.sqrt(8 * np.log(2))
         xc = ((l - self.l0) / self.dl + self.lref - 1) % self.period
         yc = (b - self.b0) / self.db + self.bref - 1
         if not 0 <= yc <= self.nlat - 1:
             raise ValueError("Latitude is outside the FITS range")
         ix, iy = int(round(xc)), int(round(yc))
+        if native:
+            data = self.data[channels, iy, ix % self.period].astype(float)
+            if self.blank is not None:
+                data[data == self.blank] = np.nan
+            return self.velocity[channels].copy(), (data * self.bscale + self.bzero) * self.temperature_factor
+        sigma = fwhm / np.sqrt(8 * np.log(2))
         rx = min(int(np.ceil(3 * sigma / abs(self.dl))) + 1, self.period // 2)
         ry = min(int(np.ceil(3 * sigma / abs(self.db))) + 1, self.nlat)
         xi = np.unique(np.arange(ix - rx, ix + rx + 1) % self.period)
@@ -103,16 +110,16 @@ class LABGaussianExtractor:
         dx = ((xi - xc + self.period / 2) % self.period - self.period / 2) * self.dl
         dy = (yi - yc) * self.db
         weights = np.exp(-0.5 * ((dx[None, :] / sigma)**2 + (dy[:, None] / sigma)**2))
-        data = self.data[:, yi[:, None], xi[None, :]].astype(float)
+        data = self.data[channels, yi[:, None], xi[None, :]].astype(float)
         if self.blank is not None:
             data[data == self.blank] = np.nan
         data = (data * self.bscale + self.bzero) * self.temperature_factor
         valid = np.isfinite(data)
         denominator = np.sum(np.where(valid, weights, 0), axis=(1, 2))
         numerator = np.sum(np.where(valid, data, 0) * weights, axis=(1, 2))
-        spectrum = np.full(self.nvel, np.nan)
+        spectrum = np.full(denominator.shape, np.nan)
         np.divide(numerator, denominator, out=spectrum, where=denominator > 0)
-        return self.velocity.copy(), spectrum
+        return self.velocity[channels].copy(), spectrum
 
 
 def load_observation(path, target_id, freq_scan):
@@ -180,7 +187,7 @@ def range_values(value):
         parts = value.strip().strip("[]").split(",")
         minimum, maximum, step = map(float, parts)
     except ValueError as exc:
-        raise ValueError("Ranges must be [minimum offset,maximum offset,step]") from exc
+        raise ValueError("Ranges must be [minimum,maximum,step]") from exc
     if not np.all(np.isfinite([minimum, maximum, step])) or step <= 0 or maximum < minimum:
         raise ValueError("Range must be finite with positive step and maximum >= minimum")
     count = int(np.floor((maximum - minimum) / step + 1e-9)) + 1
@@ -587,8 +594,19 @@ def build_parser():
     parser.add_argument("--lon", type=float, help="Nominal Galactic longitude (degrees); use with --lat")
     parser.add_argument("--lat", type=float, help="Nominal Galactic latitude (degrees); use with --lon")
     parser.add_argument("--lab-fits", type=Path, default=Path.home() / "github/lab-fit/lab.fit")
-    parser.add_argument("--beam", "--fwhm", type=float, default=5., help="Gaussian FWHM in degrees (default 5); --lv interprets this as the final beam")
-    parser.add_argument("--file", type=Path, help="Observation Velocity CSV")
+    beam = parser.add_mutually_exclusive_group()
+    beam.add_argument("--beam", "--fwhm", type=float, default=5., help="Gaussian FWHM in degrees (default 5), final beam for --lv and --peak-map")
+    beam.add_argument("--native", action="store_true", help="Use nearest native LAB pixels without smoothing in --peak-map")
+    peak = parser.add_argument_group("Peak brightness map")
+    peak.add_argument("--peak-map", action="store_true", help="Map peak LAB brightness in K over the inclusive LSR velocity window")
+    peak.add_argument("--pointings-csv", "--csv", type=Path, help="Sample coordinates from an OPT distribution CSV instead of a grid")
+    peak.add_argument("--l-step", type=float, default=5., help="Display cell width in degrees (default 5)")
+    peak.add_argument("--b-step", type=float, default=5., help="Display cell height in degrees (default 5)")
+    peak.add_argument("--cell-shape", choices=("rectangle", "diamond"), default="diamond")
+    peak.add_argument("--stretch", choices=("linear", "asinh", "log"), default="asinh")
+    peak.add_argument("--brightness-max", type=float, help="Fixed positive upper colour limit in K")
+    peak.add_argument("--hide-pointings", action="store_true", help="Hide measurement dots")
+    parser.add_argument("--file", type=Path, help="Observation velocity CSV, or pointings CSV with --peak-map")
     parser.add_argument("--target-id", help="Observation target ID; required with --file")
     parser.add_argument("--freq-scan", help="Frequency scan ID; required with --file")
     parser.add_argument("--sweep", action="store_true", help="Fit Galactic offsets to the selected observation")
@@ -606,9 +624,9 @@ def build_parser():
     parser.add_argument("--lv-longitude-order", choices=("increasing", "decreasing"),
                         help="Default decreasing with signed labels for reference, increasing for inferno")
     parser.add_argument("--lab-native-beam", type=float, default=.6,
-                        help="Nominal LAB native FWHM in degrees for --lv final-beam convolution (default 0.6)")
-    parser.add_argument("--lon-range", default="[-3,3,1]", help="Longitude offsets [min,max,step] in degrees for sweeps or --lv")
-    parser.add_argument("--lat-range", default="[-3,3,1]", help="Latitude offsets [min,max,step] in degrees")
+                        help="Nominal LAB native FWHM in degrees for --lv and --peak-map final-beam convolution (default 0.6)")
+    parser.add_argument("--lon-range", help="Longitude [min,max,step] in degrees, absolute for --peak-map, offsets for sweeps or --lv")
+    parser.add_argument("--lat-range", help="Latitude [min,max,step] in degrees, absolute for --peak-map, offsets for sweeps")
     parser.add_argument("--fit-vmin", type=float, default=-150.)
     parser.add_argument("--fit-vmax", type=float, default=150.)
     parser.add_argument("--observation-baseline", choices=("none", "constant", "linear"), default="linear",
@@ -644,6 +662,121 @@ def build_parser():
     parser.add_argument("--output", type=Path, help="CSV output path; PNG/JSON use the same stem")
     parser.add_argument("--display-only", action="store_true", help="Show a plot without saving files")
     return parser
+
+
+def peak_pointings(args):
+    """Yield (longitude, latitude, scan ID) in input order, retaining repeated hits."""
+    if args.pointings_csv and args.file:
+        raise ValueError("Supply only one pointings CSV")
+    source = args.pointings_csv or args.file
+    if source:
+        if args.lon_range is not None or args.lat_range is not None:
+            raise ValueError("Choose a pointings CSV or coordinate ranges")
+        with source.expanduser().open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            fields = {key.strip().lower().replace(" ", "_"): key for key in reader.fieldnames or []}
+            lon = next((fields[k] for k in ("galactic_longitude_deg", "longitude_deg", "longitude", "long", "lon", "l") if k in fields), None)
+            lat = next((fields[k] for k in ("galactic_latitude_deg", "latitude_deg", "latitude", "lat", "b") if k in fields), None)
+            if not lon or not lat:
+                raise ValueError("Pointings CSV needs galactic_longitude_deg and galactic_latitude_deg, or long and lat")
+            scan_id = fields.get("scan_id", "scan_id")
+            for row in reader:
+                try:
+                    l, b = float(row[lon]), float(row[lat])
+                    if not np.isfinite(l) or not -90 <= b <= 90:
+                        raise ValueError
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(f"Invalid Galactic coordinates in CSV row {reader.line_num}") from exc
+                yield l % 360, b, row.get(scan_id, "")
+        return
+
+    if args.lon_range is None or args.lat_range is None:
+        raise ValueError("--peak-map requires both --lon-range and --lat-range, or --pointings-csv")
+    longitudes, latitudes = range_values(args.lon_range), range_values(args.lat_range)
+    if latitudes[0] < -90 or latitudes[-1] > 90:
+        raise ValueError("Galactic latitude must be between -90 and 90 degrees")
+    if longitudes[-1] - longitudes[0] > 360:
+        raise ValueError("Longitude range cannot span more than 360 degrees")
+    if len(longitudes) > 1 and np.isclose(longitudes[-1] - longitudes[0], 360, rtol=0):
+        longitudes = longitudes[:-1]
+    for b in latitudes:
+        for l in longitudes:
+            yield l % 360, b, ""
+
+
+def plot_peak_map(args):
+    from matplotlib import pyplot as plt
+    from obs.dist_map import plot_hi_snr_map, _validate_steps
+
+    if args.lv or args.sweep or any(x is not None for x in (
+            args.lon, args.lat, args.galactic, args.obs, args.scan, args.target_id, args.freq_scan)):
+        raise ValueError("--peak-map uses a grid or pointings CSV, without a single target, --lv or --sweep")
+    if not np.all(np.isfinite([args.vmin, args.vmax])) or args.vmin >= args.vmax:
+        raise ValueError("Velocity limits must be finite with minimum < maximum")
+    if not np.isfinite(args.lab_native_beam) or args.lab_native_beam < 0:
+        raise ValueError("Native LAB beam must be finite and non-negative")
+    if not args.native and (not np.isfinite(args.beam) or args.beam <= args.lab_native_beam):
+        raise ValueError("Final --beam must exceed --lab-native-beam, or use --native")
+    if args.brightness_max is not None and not 0 < args.brightness_max < np.inf:
+        raise ValueError("--brightness-max must be finite and positive")
+    _validate_steps(args.l_step, args.b_step)
+    prefix = args.output.expanduser() if args.output else Path(args.output_dir or args.dir).expanduser() / "lab_peak_map"
+    if prefix.suffix.lower() in (".csv", ".png"):
+        prefix = prefix.with_suffix("")
+    csv_path, png_path = Path(f"{prefix}.csv"), Path(f"{prefix}.png")
+    source = args.pointings_csv or args.file
+    if source and not args.display_only and source.expanduser().resolve() == csv_path.resolve():
+        raise ValueError("Choose a different output path to preserve the pointings CSV")
+
+    kernel = 0. if args.native else np.sqrt(args.beam**2 - args.lab_native_beam**2)
+    beam_label = "native pixels" if args.native else f"{args.beam:g}° FWHM"
+    peaks, rows, cells = {}, [], []
+    pointings = peak_pointings(args)
+    first = next(pointings, None)
+    if first is None:
+        raise ValueError("No coordinates in pointings CSV")
+    with LABGaussianExtractor(args.lab_fits) as cube:
+        indices = np.flatnonzero((cube.velocity >= args.vmin) & (cube.velocity <= args.vmax))
+        if not len(indices):
+            raise ValueError("No LAB channels in the requested velocity range")
+        channels = slice(indices[0], indices[-1] + 1)
+        for index, (l, b, scan_id) in enumerate(chain([first], pointings), 1):
+            if index % 250 == 0:
+                print(f"Processing LAB pointing {index}", flush=True)
+            if (l, b) not in peaks:
+                velocity, temperature = cube.extract(l, b, kernel, channels=channels, native=args.native)
+                valid = np.flatnonzero(np.isfinite(temperature))
+                if len(valid):
+                    peak = valid[np.argmax(temperature[valid])]
+                    peaks[l, b] = temperature[peak], velocity[peak]
+                else:
+                    peaks[l, b] = None, None
+            brightness, speed = peaks[l, b]
+            rows.append((l, b, brightness, speed, scan_id))
+            if brightness is not None:
+                cells.append(dict(l=l, b=b, snr=brightness))
+
+    if not cells:
+        raise ValueError("No finite LAB brightness in the requested window at these pointings")
+    title = (f"LAB H I peak brightness · {beam_label}\n"
+             f"LSR {args.vmin:g} to {args.vmax:g} km/s · {args.cell_shape} cells {args.l_step:g}° × {args.b_step:g}°")
+    fig, _ = plot_hi_snr_map(cells, args.l_step, args.b_step, title=title, snr_max=args.brightness_max,
+                             cell_shape=args.cell_shape, stretch=args.stretch, show_pointings=not args.hide_pointings,
+                             colour_label="Mean peak brightness temperature [K]")
+    try:
+        if not args.display_only:
+            csv_path.parent.mkdir(parents=True, exist_ok=True)
+            with csv_path.open("w", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["galactic_longitude_deg", "galactic_latitude_deg", "peak_brightness_K",
+                                 "peak_velocity_lsr_kms", "scan_id"])
+                writer.writerows(rows)
+            fig.savefig(png_path, dpi=150)
+            print(f"Saved: {csv_path}, {png_path} ({len(cells)}/{len(rows)} pointings with data)")
+        if not args.no_show:
+            plt.show()
+    finally:
+        plt.close(fig)
 
 
 def predict_lv(extractor, longitudes, latitude, beam, native_beam=.6):
@@ -1008,6 +1141,15 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.peak_map:
+            plot_peak_map(args)
+            return 0
+        if args.pointings_csv or args.native:
+            raise ValueError("--pointings-csv and --native require --peak-map")
+        if args.lon_range is None:
+            args.lon_range = "[-3,3,1]"
+        if args.lat_range is None:
+            args.lat_range = "[-3,3,1]"
         if args.lon is not None or args.lat is not None:
             if args.lon is None or args.lat is None or args.galactic is not None:
                 raise ValueError("Provide both --lon and --lat, or --galactic L B")

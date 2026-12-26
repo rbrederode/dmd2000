@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add [LAB peak brightness maps](docs/lab_profiler.md#peak-brightness-maps) for Galactic grids and DMD2000 distribution CSVs. Use native pixels or a Gaussian beam and export a map plus each pointing's peak temperature and LSR velocity.
+
 - Clear **Show Pointings** in SNR Distribution to hide the dots and expand the map into the spectrum preview space. Pointings are shown by default. **Open image** now sits beside **Download CSV** and follows the selected pointing visibility.
 
 - Add the [Meteostat command-line utility](docs/meteostat.md) to download hourly weather observations for a station over an inclusive UTC date range. The CSV leaves missing readings blank and includes wind speed and peak gusts in both km/h and m/s.

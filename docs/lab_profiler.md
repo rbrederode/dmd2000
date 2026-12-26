@@ -1,11 +1,75 @@
 # LAB profiles and observation fitting
 
 `src/sdk/util/lab_profiler.py` contains the LAB Gaussian extractor, single-profile
-plotting, observation comparison and Galactic offset sweeps. It reads the local Galactic CAR cube (`lab.fit`).
+plotting, observation comparison, Galactic offset sweeps and predicted H I maps. It reads the local Galactic CAR cube (`lab.fit`).
 
 Run from the repository root with Python, NumPy, Astropy and Matplotlib installed.
 The default cube path is `~/github/lab-fit/lab.fit`; override with `--lab-fits`.
 SciPy is also required for the `connected` and `erfc` terminal methods.
+
+## Peak brightness maps
+
+Use `--peak-map` to predict the strongest LAB H I channel at each Galactic
+position. Run from the repository root with the DMD environment active.
+Replace the FITS path below with the location of your local LAB cube.
+
+### Match a DMD2000 distribution
+
+```bash
+python src/sdk/util/lab_profiler.py --peak-map \
+    --lab-fits ~/github/lab-fit/lab.fit \
+    --pointings-csv distribution.csv \
+    --beam 5 --vmin -150 --vmax 150 \
+    --l-step 5 --b-step 5 --cell-shape diamond --stretch asinh \
+    --hide-pointings --no-show --output lab_predicted.csv
+```
+
+The CSV can be an unmodified OPT distribution export with
+`galactic_longitude_deg,galactic_latitude_deg` or a [dist_map](dist_map.md)
+file with `long,lat,snr`. Only coordinates and the optional `scan_id` are
+used. Rows with missing SNR still specify pointings. Repeated positions
+retain their input order and weight. Use the same cell dimensions and
+shape as the observed map to compare coverage. LAB brightness in kelvin
+and receiver SNR have different scales.
+
+### Sample a regular grid
+
+```bash
+python src/sdk/util/lab_profiler.py --peak-map \
+    --lab-fits ~/github/lab-fit/lab.fit \
+    --lon-range '[0,355,5]' --lat-range '[-90,90,5]' \
+    --native --vmin -150 --vmax 150 \
+    --cell-shape rectangle --stretch log --output lab_grid.csv
+```
+
+Both ranges are absolute Galactic degrees in `[minimum,maximum,step]`
+order. The upper endpoint is included when the step reaches it. Longitudes
+wrap to [0, 360) and a full circle counts the seam once. The example samples
+72 longitudes and 37 latitudes. Use either both ranges or a pointings CSV.
+
+### Calculation and outputs
+
+- `--native` takes the nearest LAB pixel without further smoothing.
+  Alternatively, `--beam` sets the final FWHM (default 5°). As in `--lv`,
+  the Gaussian kernel width is √(beam² − native²), with
+  `--lab-native-beam` defaulting to 0.6°. The final beam must exceed that
+  value. The Gaussian uses Galactic coordinate degrees, so near the poles
+  it approximates a circular sky beam poorly.
+- The profiler averages the beam at each velocity before taking the highest
+  finite brightness within the inclusive `--vmin` to `--vmax` LSR window
+  (default −100 to +100 km/s). Ties use the first channel in cube order.
+- The CSV contains one row per pointing, including `peak_brightness_K`,
+  `peak_velocity_lsr_kms` and the optional input scan ID. Blank peaks
+  indicate missing data. The command fails if no pointing has usable data.
+- The PNG shows the mean of the individual peaks in each populated cell.
+  Cell widths and heights (`--l-step`, `--b-step`) default to 5° and are
+  independent of the sampling steps. Shapes are `diamond` (default) and
+  `rectangle`. Choose `asinh` (default), `linear` or `log` with `--stretch`.
+  Use `--brightness-max` for a fixed upper colour limit in K.
+- Dots are visible unless you supply `--hide-pointings`. The default outputs
+  are `lab_peak_map.csv` and `lab_peak_map.png`. Use `--output` to change the
+  shared filename stem, `--no-show` to save without opening a window, or
+  `--display-only` to preview without writing files.
 
 ## Current defaults and the different velocity ranges
 
